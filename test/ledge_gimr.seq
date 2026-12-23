@@ -1,0 +1,6 @@
+# Anvil perch over a TNT roll trap: a try for ledge_run.py
+# steve = -35, 0, in
+# foe = 8, -4, 40, fall
+# foe seq = 175:ZR/4
+# tail = 300
+0:SDOWN+B/4 48:SRIGHT/14 20:X/5 7:B/4 3:SDOWN+A/3

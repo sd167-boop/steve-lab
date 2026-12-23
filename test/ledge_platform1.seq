@@ -1,0 +1,6 @@
+# Edgeguard platform: a try for ledge_run.py
+# steve = -8, 0, out
+# foe = 25, 60, 60, fall
+# foe seq = 52:B+SUP/5 0:SLEFT/40
+# tail = 60
+0:SRIGHT/8 9:B/6 0:B+SLEFT/12 0:X+SLEFT/3 0:SLEFT/30

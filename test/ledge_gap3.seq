@@ -1,0 +1,6 @@
+# Gapped wall: a try for ledge_run.py
+# steve = center, 5, 0, out
+# foe = -114, 60, 0, fall
+# foe seq = 
+# tail = 40
+0:X/5 4:B/3 4:Y/3 16:B/3 17:X/3 0:SLEFT/16

@@ -1,0 +1,8 @@
+title = Landing brake
+subtitle = Break a fall twice and come down somewhere else.
+label X = Jump
+label Y = Jump
+label B = Block
+label SLEFT = Left
+label SRIGHT = Right
+spot = left

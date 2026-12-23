@@ -1,0 +1,6 @@
+# Ledge TNT with a wall behind it: a try for ledge_run.py
+# steve = -8, 0, in
+# foe = 8, -4, 40, fall
+# foe seq = 185:SLEFT/4
+# tail = 300
+0:SDOWN+B/4 44:X/3 0:SLEFT/24 26:X/5 0:B/4 6:Y/4 0:B/22 3:X/3 0:SLEFT/16

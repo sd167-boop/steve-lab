@@ -1,0 +1,5 @@
+title = Short hop up air > NIL 1
+subtitle = Up air at once, block as soon as it ends: 1 block up.
+at 0 = Short hop, hold jump 2 frames only
+at 4 = Up air at once
+at 19 = Block

@@ -1,0 +1,6 @@
+# Stop block: a try for ledge_run.py
+# steve = -10, 0, out
+# foe = 45, 90, 60, fall
+# foe seq = 25:SLEFT/80
+# tail = 60
+0:X/2 0:SRIGHT/12 10:B/6 6:X/3 0:SLEFT/40

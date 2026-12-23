@@ -1,0 +1,8 @@
+title = Fast wall of three
+subtitle = Full hop, block, double jump, hold block, hop off behind.
+label X = Jump
+label Y = Jump
+label B = Block
+label SLEFT = Left
+label SRIGHT = Right
+spot = left

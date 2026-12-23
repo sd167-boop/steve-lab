@@ -1,0 +1,6 @@
+# Landing brake: a try for ledge_run.py
+# steve = center, 5, 70, out
+# foe = -114, 60, 0, fall
+# foe seq = 
+# tail = 40
+6:B/5 16:X/3 0:SLEFT/16 8:B/5 12:X/3 0:SLEFT/20

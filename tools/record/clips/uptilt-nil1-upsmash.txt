@@ -1,0 +1,7 @@
+title = Up tilt > NIL 1 > up smash
+subtitle = Short hop out of the up tilt, block, up smash on landing.
+first = 3
+at 0 = Up tilt
+at 17 = Short hop
+at 33 = Block
+at 41 = Up smash on landing

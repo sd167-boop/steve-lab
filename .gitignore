@@ -1,0 +1,12 @@
+test/out/
+__pycache__/
+*.obj
+*.pdb
+*.lib
+*.exp
+release/
+video/
+
+# local only
+backup-installed-*/
+mods.json.before

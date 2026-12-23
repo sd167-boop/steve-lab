@@ -1,0 +1,8 @@
+title = Half arch
+subtitle = The small wall, then two steps back over the platform.
+label X = Jump
+label Y = Jump
+label B = Block
+label SLEFT = Left
+label SRIGHT = Right
+spot = right

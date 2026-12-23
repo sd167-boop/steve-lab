@@ -1,0 +1,6 @@
+# Ledge drop block: a try for ledge_run.py
+# steve = 6, -4, in
+# foe = -114, 0, 0, stand
+# foe seq = 
+# tail = 40
+30:SDOWN/3 1:SDOWN+A/3 18:X/3 3:B/6 8:X/3 0:SLEFT/12 0:Y+SLEFT/3 0:SLEFT/30

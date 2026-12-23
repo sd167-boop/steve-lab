@@ -1,0 +1,75 @@
+# ==== pre
+def D(t):
+    return '0 X+SUP 2; 2 SUP 40; 40 A 3; ' + '; '.join('%d %s %s' % (int(a)+41, k, h) for a,k,h in (e.split() for e in t.split(';')))
+# ==== r1
+def D(t):
+    return '0 X+SUP 2; 2 SUP 40; 40 A 3; ' + '; '.join('%d %s %s' % (int(a)+41, k, h) for a,k,h in (e.split() for e in t.split(';')))
+combo('r1','status:0x1e1',[(6,p,D('16 X 2; 32 B 3; 41 SUP+A 4')) for p in (40,60,75,100,115,130)],130)
+# ==== r2
+def D(t):
+    return '0 X+SUP 2; 2 SUP 40; 40 A 3; ' + '; '.join('%d %s %s' % (int(a)+41, k, h) for a,k,h in (e.split() for e in t.split(';')))
+combo('r2','status:0x1e1',[(6,p,D('%d SUP+A 4'%u)) for p,u in ((50,28),(50,32),(50,35),(20,28),(65,36),(80,38))],130)
+# ==== r5
+def D(t):
+    return '0 X+SUP 2; 2 SUP 40; 40 A 3; ' + '; '.join('%d %s %s' % (int(a)+41, k, h) for a,k,h in (e.split() for e in t.split(';')))
+combo('r5','grab',[(8,p,'0 L 3; 20 SDOWN 4; %d SRIGHT %d; %d A 20'%(d,j-d,j)) for p,d,j in ((0,50,62),(20,46,58),(20,50,66),(40,50,62),(60,50,62),(80,50,62))],110)
+# ==== r6
+def D(t):
+    return '0 X+SUP 2; 2 SUP 40; 40 A 3; ' + '; '.join('%d %s %s' % (int(a)+41, k, h) for a,k,h in (e.split() for e in t.split(';')))
+combo('r6','status:0x1e1',[(6,p,D('16 X 2; 32 B 3; 41 SUP+A 4')) for p in (68,130,145,160,100,100)],130)
+# ==== r8
+def D(t):
+    return '0 X+SUP 2; 2 SUP 40; 40 A 3; ' + '; '.join('%d %s %s' % (int(a)+41, k, h) for a,k,h in (e.split() for e in t.split(';')))
+combo('r8','status:0x1e1',[(6,p,D('%d SUP+A 4'%u)) for p,u in ((50,21),(50,24),(50,38),(50,41),(35,28),(80,35),(95,35))],130)
+# ==== r10
+def D(t):
+    return '0 X+SUP 2; 2 SUP 40; 40 A 3; ' + '; '.join('%d %s %s' % (int(a)+41, k, h) for a,k,h in (e.split() for e in t.split(';')))
+combo('r10','status:0x1e1',[(6,85,D('%d X 2; %d B 3; %d SUP+A 4'%(j,b,u))) for j,b,u in ((8,31,41),(12,31,41),(14,32,41),(18,34,43),(16,31,38),(16,30,39))],100)
+# ==== r11
+def D(t):
+    return '0 X+SUP 2; 2 SUP 40; 40 A 3; ' + '; '.join('%d %s %s' % (int(a)+41, k, h) for a,k,h in (e.split() for e in t.split(';')))
+combo('r11','grab',[(8,0,'0 L 3; 20 SDOWN 4; %d SRIGHT %d; %d A 20'%(d,h,j)) for d,h,j in ((54,14,70),(54,10,66),(54,16,72))],110)
+# ==== r12
+def D(t):
+    return '0 X+SUP 2; 2 SUP 40; 40 A 3; ' + '; '.join('%d %s %s' % (int(a)+41, k, h) for a,k,h in (e.split() for e in t.split(';')))
+combo('r12','status:0x1e1',[(6,p,D('16 X 10; 31 Y+B 3; 40 SUP+A 4')) for p in (60,75,90,110,130,45)],120)
+# ==== e
+# turnaround block cancel: flick back, special, aerial
+ts=['0 X 5; 10 SLEFT 3; %d B 2; %d %sA 3'%(b,b+w,k) for b in (13,14,16) for w in (1,2,3,4,5,6) for k in ('',)]
+ts+=['0 X 5; 10 SLEFT 3; 14 B 2; %d SRIGHT+A 3'%(14+w) for w in (1,2,3,4,5)]
+sweep('t1','jump','60, 0',ts,60)
+# ==== p1
+ts=['0 X 2; %d B 3'%b for b in (10,11,20,21,22,23,24)]+['0 X 5; %d Y+B 4'%b for b in (8,9,10,11)]+['0 X 5; %d Y 2; %d B 3'%(d,d+w) for d,w in ((18,4),(19,4),(19,5),(21,4),(21,5),(23,4),(23,5),(24,4))]+['0 X 5; %d Y 2; %d B 3'%(d,d+w) for d,w in ((18,18),(18,26),(21,18),(21,22),(21,26),(24,18),(24,26))]
+sweep('e1','jump','60, 0',ts,75)
+# ==== p2
+ts=['0 X 2; %d SUP+A 2; %d B 3'%(u,b) for u,b in ((3,8),(3,9),(3,10),(3,11),(3,13),(3,19),(3,20),(3,21),(5,13),(5,15),(5,21),(7,13),(7,15),(7,17),(7,22),(8,14),(8,18),(8,22),(9,15),(9,18))]
+sweep('e2','jump','60, 0',ts,65)
+# ==== p3
+ts=['0 X 5; 6 SUP+A 2; %d Y 2; %d B 3'%(d,d+w) for d in (12,14,17,21,23,24,25) for w in (4,5)]+['0 X 5; 6 SUP+A 2; %d Y 2; %d B 3'%(d,d+w) for d,w in ((20,3),(20,6),(23,3))]
+ts+=['0 X 5; 9 SUP+A 2; %d Y 2; %d B 3'%(d,d+w) for d,w in ((20,4),(22,4),(23,4),(23,5))]
+sweep('e3','jump','60, 0',ts,85)
+# ==== p4
+ts=['0 X 5; 5 SRIGHT+A 3; %d Y 2; %d B 3'%(d,d+w) for d in (34,36,37,38,39) for w in (3,4,5)]
+ts+=['0 X 5; 8 SRIGHT+A 3; %d Y 2; %d B 3'%(d,d+4) for d in (38,39,40,41)]
+sweep('e4','jump','60, 0',ts,85)
+# ==== p5
+ts=['0 X 5; 6 SUP+A 2; %d Y 2; %d SUP+A 2; %d B 3'%(20,u,20+w) for u,w in ((22,12),(22,14),(22,16),(22,18),(22,20),(22,22),(22,24),(22,26),(22,28),(25,18),(25,22),(25,26))]
+sweep('e5','jump','60, 0',ts,95)
+# ==== p6
+ts=['0 X 5; %d SRIGHT+A 3; %d Y 2; %d B 3'%(u,d,b) for u,d,b in ((4,37,41),(4,38,42),(6,37,41),(6,38,42),(7,38,42),(7,39,43))]
+ts+=['0 X 5; %d SUP+A 2; %d Y 2; %d B 3'%(u,d,b) for u,d,b in ((5,21,26),(5,23,27),(7,21,25),(7,23,28),(8,21,25),(8,21,26),(8,23,27),(9,21,25),(9,23,28))]
+sweep('e6','jump','60, 0',ts,85)
+# ==== p8
+ts=['0 X 5; %d SUP+A 2; %d Y 2; %d SUP+A 2; %d B 3'%(u,d,d+v,b) for u,d,v,b in ((5,20,1,41),(5,20,5,46),(9,23,1,41),(9,23,5,41),(9,23,1,46),(9,23,5,46),(7,21,2,40),(7,21,3,48),(7,23,3,49))]
+sweep('e8','jump','60, 0',ts,100,gap=90)
+# ==== e10
+ts=['0 X 5; %d SLEFT 3; %d B 2; %d SRIGHT+A 3'%(b-3,b,b+w) for b,w in ((8,1),(8,5),(12,5),(20,1),(20,5),(28,1),(28,5))]
+ts+=['0 X 2; %d SLEFT 3; %d B 2; %d A 3'%(b-3,b,b+w) for b,w in ((8,1),(8,5),(18,5),(24,5))]
+sweep('e10','jump','60, 0',ts,60,gap=60)
+# ==== p7
+# anvil short hop from a double jump; the anvil stays about 90 frames, so long tries
+ts=['0 X 5; 18 Y 3; 28 SDOWN+A 3; %d X 2'%j for j in (50,53,55,57,58,59,60,61,62,64)]
+sweep('n2','jump','60, 0',ts,190)
+# ==== n3
+ts=['0 X 5; 18 Y 3; 28 SDOWN+A 3; %d X %d'%(j,h) for j,h in ((52,2),(54,1),(54,2),(54,5),(55,5))]
+sweep('n3','jump','60, 0',ts,170,gap=60)

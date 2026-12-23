@@ -1,0 +1,6 @@
+title = Full hop fair > fast NIL
+subtitle = Fair at once, double jump, block 4 frames later: 2 blocks up.
+at 0 = Full hop, hold jump 5 frames
+at 5 = Forward air at once
+at 38 = Double jump
+at 42 = Block, 4 frames later

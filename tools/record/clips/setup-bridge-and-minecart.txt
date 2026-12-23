@@ -1,0 +1,9 @@
+title = Bridge and minecart
+subtitle = Four blocks from one side platform to the other, then a minecart over them.
+label X = Jump
+label Y = Jump
+label B = Block
+label SLEFT = Left
+label SRIGHT = Right
+spot = right
+fit = 1

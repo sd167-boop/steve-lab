@@ -1,0 +1,13 @@
+nil1 | NIL 1 (short hop) | nil1.seq
+nil2 | NIL 2 (full hop) | nil2.seq
+nil3 | NIL 3 | nil3.seq
+nil4 | NIL 4 | nil4.seq
+upair-nil1 | Short hop up air > NIL 1 | upair-nil1.seq
+upair-nil3 | Full hop up air > NIL 3 | upair-nil3.seq
+upair-upair-nil4 | Up air > up air > NIL 4 | upair-upair-nil4.seq
+fair-nil | Full hop fair > fast NIL | fair-nil.seq
+turnaround-block-cancel | Turnaround block cancel | turnaround-block-cancel.seq
+uptilt-nil1-upsmash | Up tilt > NIL 1 > up smash | uptilt-nil1-upsmash.seq
+uptilt-nil2-upsmash | Up tilt > NIL 2 > up smash | uptilt-nil2-upsmash.seq
+uptilt-upsmash | Up tilt > up smash | uptilt-upsmash.seq
+downthrow-dash-jab | Down throw > dash > jab | downthrow-dash-jab.seq

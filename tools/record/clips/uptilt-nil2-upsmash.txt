@@ -1,0 +1,7 @@
+title = Up tilt > NIL 2 > up smash
+subtitle = Full hop out of the up tilt, jump and block together, up smash.
+first = 3
+at 0 = Up tilt
+at 17 = Full hop, hold jump
+at 32 = Jump + Block together
+at 41 = Up smash on landing

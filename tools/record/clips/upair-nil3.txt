@@ -1,0 +1,6 @@
+title = Full hop up air > NIL 3
+subtitle = Up air on the way up, double jump, block 4 frames later.
+at 0 = Full hop, hold jump 5 frames
+at 6 = Up air
+at 21 = Double jump when it ends
+at 25 = Block, 4 frames later

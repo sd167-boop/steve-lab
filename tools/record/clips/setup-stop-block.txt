@@ -1,0 +1,9 @@
+title = Stop block
+subtitle = One block a cell out from the edge, in the way of a drift back.
+label X = Jump
+label Y = Jump
+label B = Block
+label SLEFT = Left
+label SRIGHT = Right
+spot = left
+fit = 1

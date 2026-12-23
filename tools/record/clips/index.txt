@@ -1,0 +1,5 @@
+# name | drill number of native/steve_lab.ini | sequence | options
+nil1 | 0 | nil1.seq
+nil2 | 1 | nil2.seq
+nil3 | 2 | nil3.seq
+nil4 | 3 | nil4.seq

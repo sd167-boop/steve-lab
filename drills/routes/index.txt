@@ -1,0 +1,13 @@
+uptilt-nil2-upsmash	Up tilt > NIL 2 > up smash	190
+uptilt-nil1-upsmash	Up tilt > NIL 1 > up smash	190
+uptilt-upsmash	Up tilt > up smash	180
+nil1	NIL 1 (short hop)	70
+nil2	NIL 2 (full hop)	70
+nil3	NIL 3	80
+nil4	NIL 4	95
+upair-nil1	Short hop up air > NIL 1	75
+upair-nil3	Full hop up air > NIL 3	80
+upair-upair-nil4	Up air > up air > NIL 4	95
+fair-nil	Full hop fair > fast NIL	95
+turnaround-block-cancel	Turnaround block cancel	80
+downthrow-dash-jab	Down throw > dash > jab	150

@@ -1,0 +1,19 @@
+# The setups: name | drill | sequence | options
+setup-anvil-perch-over-a-tnt-roll-trap | Anvil perch over a TNT roll trap | setup-anvil-perch-over-a-tnt-roll-trap.seq | --allow-miss
+setup-ledge-tnt-with-a-wall-behind-it | Ledge TNT with a wall behind it | setup-ledge-tnt-with-a-wall-behind-it.seq | --allow-miss
+setup-stop-block | Stop block | setup-stop-block.seq | --allow-miss
+setup-edgeguard-platform | Edgeguard platform | setup-edgeguard-platform.seq | --allow-miss
+setup-two-wide-edgeguard-platform | Two-wide edgeguard platform | setup-two-wide-edgeguard-platform.seq | --allow-miss
+setup-fast-wall-of-three | Fast wall of three | setup-fast-wall-of-three.seq | --allow-miss
+setup-gapped-wall | Gapped wall | setup-gapped-wall.seq | --allow-miss
+setup-roofed-wall | Roofed wall | setup-roofed-wall.seq | --allow-miss
+setup-ledge-drop-block | Ledge drop block | setup-ledge-drop-block.seq | --allow-miss
+setup-two-steps-back | Two steps back | setup-two-steps-back.seq | --allow-miss
+setup-landing-brake | Landing brake | setup-landing-brake.seq | --allow-miss
+setup-small-wall | Small wall | setup-small-wall.seq | --allow-miss --set SSBU_DEBUG_MATCH=p1=pickel,p2=mario,p2=human,stage=battlefield,stock=9,items=off,hazards=off,tag1=0,tag2=0
+setup-ramp-wall | Ramp wall | setup-ramp-wall.seq | --allow-miss --set SSBU_DEBUG_MATCH=p1=pickel,p2=mario,p2=human,stage=battlefield,stock=9,items=off,hazards=off,tag1=0,tag2=0
+setup-quick-and-dirty-wall | Quick and dirty wall | setup-quick-and-dirty-wall.seq | --allow-miss --set SSBU_DEBUG_MATCH=p1=pickel,p2=mario,p2=human,stage=battlefield,stock=9,items=off,hazards=off,tag1=0,tag2=0
+setup-half-arch | Half arch | setup-half-arch.seq | --allow-miss --set SSBU_DEBUG_MATCH=p1=pickel,p2=mario,p2=human,stage=battlefield,stock=9,items=off,hazards=off,tag1=0,tag2=0
+setup-big-wall | Big wall | setup-big-wall.seq | --allow-miss --set SSBU_DEBUG_MATCH=p1=pickel,p2=mario,p2=human,stage=battlefield,stock=9,items=off,hazards=off,tag1=0,tag2=0
+setup-bridge-and-minecart | Bridge and minecart | setup-bridge-and-minecart.seq | --allow-miss --set SSBU_DEBUG_MATCH=p1=pickel,p2=mario,p2=human,stage=battlefield,stock=9,items=off,hazards=off,tag1=0,tag2=0
+setup-block-under-the-top-platform | Block under the top platform | setup-block-under-the-top-platform.seq | --allow-miss --set SSBU_DEBUG_MATCH=p1=pickel,p2=mario,p2=human,stage=battlefield,stock=9,items=off,hazards=off,tag1=0,tag2=0

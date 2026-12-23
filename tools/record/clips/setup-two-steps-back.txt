@@ -1,0 +1,9 @@
+title = Two steps back
+subtitle = A low recovery on two blocks, without elytra or minecart.
+label X = Jump
+label Y = Jump
+label B = Block
+label SLEFT = Left
+label SRIGHT = Right
+spot = left
+fit = 1

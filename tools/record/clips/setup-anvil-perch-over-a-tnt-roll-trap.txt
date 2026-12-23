@@ -1,0 +1,8 @@
+title = Anvil perch over a TNT roll trap
+subtitle = TNT where a roll ends, then sit on an anvil on the edge.
+label X = Jump
+label Y = Jump
+label B = Special
+label SLEFT = Left
+label SRIGHT = Right
+spot = left
