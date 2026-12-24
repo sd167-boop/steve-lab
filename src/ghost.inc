@@ -189,8 +189,18 @@ static void draw_ghost(const Eye &e, int kind, float x, float y, const Look &l) 
 // ---- a ghost with its number, as its place in the order wants it ------------------------------------
 
 enum { MARK_WAITING, MARK_NEXT, MARK_DONE, MARK_GONE, MARK_WRONG };   // (gone: it was placed, and broke or left since)
-struct GhostMark { int state, number, hide; float x, y, beat, fill; };   // x, y: the middle of its front on the picture; fill: the show, 0 to 1
+struct GhostMark { int state, number, hide; float x, y, beat, fill; bool steve; };   // x, y: the middle of its front on the picture; fill: the show, 0 to 1; steve: he stands in it
 static void line(float x0, float y0, float x1, float y1, float t, u32 col);   // setups.inc
+static void ghost_number(const Box &b, const GhostMark &m, float u, u32 disc, u32 ink) {
+    char t[8];
+    snprintf(t, sizeof t, "%d", m.number);
+    const float size = std::min(30 * u, b.h * 0.42f);   // (small enough to leave the picture round it)
+    line(m.x, m.y, m.x, m.y, size * 1.25f, disc);
+    text(m.x, m.y - size * 0.68f, size, ink, t, 1);
+}
+static bool holds_steve(const State &s, float x, float y) {   // the ghost of a block's size with its foot at x, y
+    return fabsf(s.steve_x - x) < 0.8f * s.grid && s.steve_y < y + s.grid && s.steve_y + 1.6f * s.grid > y;
+}
 static void draw_marked(const Eye &e, int kind, float x, float y, const Box &b, const GhostMark &m, float u) {
     const float edge = std::max(2.f, 2 * u);
     Look l = {};
@@ -206,15 +216,11 @@ static void draw_marked(const Eye &e, int kind, float x, float y, const Box &b, 
         return;
     }
     const bool now = m.state == MARK_NEXT;
-    l.alpha = now ? 0.70f + 0.10f * m.beat : 0.58f;
+    l.alpha = m.steve ? now ? 0.44f + 0.08f * m.beat : 0.38f : now ? 0.70f + 0.10f * m.beat : 0.58f;   // (thin enough to see him through)
     l.line = now ? RGBA(255, 255, 255, 255) : RGBA(232, 242, 255, 200);
     l.edge = now ? edge * 1.6f : edge;
-    l.fill = m.fill; l.fill_col = RGBA(250, 196, 72, 56);
+    l.fill = m.fill; l.fill_col = RGBA(250, 196, 72, m.steve ? 32 : 56);
     if (now) { l.halo = (2 + 6 * m.beat) * u; l.halo_col = RGBA(255, 255, 255, (int)(200 - 130 * m.beat)); }
     draw_ghost(e, kind, x, y, l);
-    char t[8];
-    snprintf(t, sizeof t, "%d", m.number);
-    const float size = std::min(30 * u, b.h * 0.42f);   // (small enough to leave the picture round it)
-    line(m.x, m.y, m.x, m.y, size * 1.25f, RGBA(10, 14, 18, now ? 215 : 165));
-    text(m.x, m.y - size * 0.68f, size, now ? INK : RGBA(244, 244, 242, 225), t, 1);
+    ghost_number(b, m, u, RGBA(10, 14, 18, now ? 215 : 165), now ? INK : RGBA(244, 244, 242, 225));
 }

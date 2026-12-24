@@ -614,6 +614,7 @@ static void draw_setup(const State &s, const Drill &d, float u) {
             m.state = it.cell ? T.done[i] < 0 ? i == next ? MARK_NEXT : MARK_WAITING : i == T.wrong ? MARK_WRONG : T.was[i] ? MARK_DONE : MARK_GONE
                               : ghost_there[i] ? MARK_DONE : ghost_done[i] ? MARK_GONE : is_now(i) ? MARK_NEXT : MARK_WAITING;
             m.beat = beat;
+            m.steve = holds_steve(s, foot_x(i), foot_y(i));
             if (m.state <= MARK_NEXT) m.fill = lit > i ? 1 : lit == i ? std::max(0.f, std::min(1.f, (in - 0.45f) / 0.4f)) : 0;
             for (int k = 0; k < p.items; k++) {      // (a side that lies against another block is not seen)
                 if (!it.cell || !p.item[k].cell) continue;
@@ -640,8 +641,11 @@ static void draw_setup(const State &s, const Drill &d, float u) {
             float k = std::min(1.f, in / 0.45f);
             k = k * k * (3 - 2 * k);
             float x = px[lit] + (px[lit + 1] - px[lit]) * k, y = py[lit] + (py[lit + 1] - py[lit]) * k;
-            line(x, y, x, y, 18 * u, RGBA(0, 0, 0, 150));
-            line(x, y, x, y, 13 * u, GOLD);
+            if (k == 1 && drawn(p.item[lit])) {      // (there: the number itself lights up)
+                GhostMark m = {};
+                m.number = cell_number(p, lit); m.x = x; m.y = y;
+                ghost_number(box[lit], m, u, GOLD, RGBA(20, 22, 18, 255));
+            } else { line(x, y, x, y, 18 * u, RGBA(0, 0, 0, 150)); line(x, y, x, y, 13 * u, GOLD); }
         }
     }
     rect(x, y, w, high, PANEL);

@@ -1003,6 +1003,7 @@ static void draw_blocks(const State &s, const Drill &d, float u) {
         GhostMark m = {};
         if (b.w <= 0 || !see(eye, mx, foot + s.grid / 2, s.grid / 2, &m.x, &m.y)) continue;
         m.number = i + 1;
+        m.steve = holds_steve(s, mx, foot);
         m.state = s.filled[i] ? MARK_DONE : MARK_WAITING;
         for (int k = 0; k < d.cells; k++) {          // (a side that lies against another block is not seen)
             const int dx = (d.cell[k].x - d.cell[i].x) * (s.dir < 0 ? -1 : 1), dy = d.cell[k].y - d.cell[i].y;
