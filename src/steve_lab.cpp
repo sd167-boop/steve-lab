@@ -165,6 +165,7 @@ struct Drill {
     Step step[MAX_STEPS]; int steps;
     int height;                        // blocks above the start to land at (0: not checked)
     float foe_x, foe_percent; bool foe;
+    float percent_by[5];               // the opponent's percent + 1 for each tool material (0: foe_percent)
     struct { int x, y; } cell[MAX_CELLS]; int cells;
     bool setup;                        // a block setup with a clock (setups.inc)
 };
@@ -172,13 +173,14 @@ static Drill drills[MAX_DRILLS];
 static int ndrills;
 
 // The menu's lines: the reset choice, free play, then the drills under their groups, in the order the file first names them.
-enum { ROW_RESET, ROW_FREE, ROW_GROUP, ROW_DRILL };
+enum { ROW_RESET, ROW_FREE, ROW_GROUP, ROW_DRILL, ROW_TOOL };
 struct Row { int kind, drill; };
-static Row rows[2 * MAX_DRILLS + 2];
+static Row rows[2 * MAX_DRILLS + 3];
 static int nrows;
 static void build_menu() {
     nrows = 0;
     rows[nrows++] = {ROW_RESET, -1};
+    rows[nrows++] = {ROW_TOOL, -1};
     rows[nrows++] = {ROW_FREE, -1};
     for (int i = 0; i < ndrills; i++) {
         bool seen = false;
@@ -190,7 +192,7 @@ static void build_menu() {
 }
 static int row_of(int drill) {
     for (int i = 0; i < nrows; i++) if (drill < 0 ? rows[i].kind == ROW_FREE : rows[i].kind == ROW_DRILL && rows[i].drill == drill) return i;
-    return 1;
+    return 2;
 }
 
 static char *trim(char *s) {
@@ -206,6 +208,7 @@ static int input_of(const char *s) {
     return !_strnicmp(s, "status:", 7) ? IN_STATUS : -1;
 }
 static bool setup_key(int n, const char *key, char *val, int line);   // setups.inc
+static void kit_percents(Drill &d, char *val, int line);              // kit.inc
 static void setup_clear(int n);
 static const char *setup_label(int n);
 static void load_drills() {
@@ -238,6 +241,7 @@ static void load_drills() {
         if (!strcmp(key, "name")) snprintf(d->name, sizeof d->name, "%s", val);
         else if (!strcmp(key, "hint")) snprintf(d->hint, sizeof d->hint, "%s", val);
         else if (!strcmp(key, "group")) { if (*val) snprintf(d->group, sizeof d->group, "%s", val); }
+        else if (!strcmp(key, "percent")) kit_percents(*d, val, line);
         else if (d->setup && setup_key(ndrills - 1, key, val, line)) continue;
         else if (!strcmp(key, "height")) d->height = atoi(val);
         else if (!strcmp(key, "opponent")) d->foe = sscanf(val, "%f , %f", &d->foe_x, &d->foe_percent) >= 1;
@@ -283,6 +287,7 @@ struct State {
     int target[MAX_STEPS];             // the frame its window is counted from (-1: not known yet)
     int hop[MAX_STEPS];                // a hop step: 0 not known yet, 1 the right hop, -1 the wrong one
     int reset_mode;
+    int tool;                          // the tools' material (kit.inc)
     bool kept;                         // ready, with the last try still on the bar
     int locked;                        // frames until a try can start: what is left of the last try is not a new one
     int air;                           // the frame Steve first left the ground
@@ -356,6 +361,7 @@ static void place(Ctx *c, u64 boma, float x, float y, float lr) {
     callx(c, f_update_lr, boma);
     callx(c, f_change_status, boma, (u32)K.wait, 1);
 }
+#include "kit.inc"
 static void begin_try() {
     S.kept = false; squatted = false; two_buttons = false; memset(S.hop, 0, sizeof S.hop);
     S.phase = READY; S.frame = 0; S.presses = 0; S.air = S.land = -1; S.land_blocks = 0; S.nfilled = 0; S.good = false; S.verdict[0] = 0;
@@ -367,23 +373,16 @@ static void place_foe(Ctx *c) {
     if (!d.foe || !foe || ticks - foe_seen >= 30) return;
     callx(c, f_force_status, foe, (u32)K.wait, 1);   // (out of hitstun, a fall or a knockdown)
     place(c, foe, home_x + d.foe_x * home_lr, home_y, -home_lr);
-    float now = callf(c, f_damage, foe, 0);
-    if (now != d.foe_percent) {
-        if (now > 0) call_with_float(c, f_heal, foe, -now);
-        if (d.foe_percent > 0) call_with_float(c, f_add_damage, foe, d.foe_percent);
-    }
+    kit_foe_percent(c);
 }
 static void reset_scene(Ctx *c, bool keep = false) {   // keep: the last try stays on the bar until the next one starts
     const Drill &d = drills[S.drill];
     if (verbose && foe) say("the opponent is at %.1f%%", callf(c, f_damage, foe, 0));
     int gone = clear_blocks(c, home_x, home_y);
+    callx(c, f_force_status, steve, (u32)K.wait, 1);   // (out of hitstun, a minecart or a move)
     place(c, steve, home_x, home_y, home_lr);
     place_foe(c);
-    static const int full[] = {36, 18, 12, 12, 0, 2, 0};   // (the start's amounts, more stone and iron)
-    for (int i = 0; i < 7; i++) {
-        int have = (int)callx(c, f_get_material, steve, i);
-        if (have < full[i]) callx(c, f_add_material, steve, i, full[i] - have);
-    }
+    kit_reset(c);
     if (verbose) say("scene reset, %d blocks removed", gone);
     if (keep) { S.phase = READY; S.kept = true; } else begin_try();
     settle = 12; stood = replaced = 0;
@@ -433,7 +432,7 @@ static void save_choices() {   // (written beside the old file and swapped in, s
     char tmp[MAX_PATH + 16];
     snprintf(tmp, sizeof tmp, "%s.new", cfg_path);
     FILE *f = fopen(tmp, "w");
-    bool ok = f && fprintf(f, "# Steve Lab: choices made in the menu\nreset = %s\n", reset_name[S.reset_mode]) > 0;
+    bool ok = f && fprintf(f, "# Steve Lab: choices made in the menu\nreset = %s\ntools = %s\n", reset_name[S.reset_mode], tool_name[S.tool]) > 0;
     if (f && fclose(f)) ok = false;
     if (!ok || !MoveFileExA(tmp, cfg_path, MOVEFILE_REPLACE_EXISTING)) { DeleteFileA(tmp); say("steve_lab.cfg can't be written: the choice lasts until the game closes"); }
 }
@@ -442,8 +441,10 @@ static void load_choices() {
     if (!f) return;
     char buf[200], val[40];
     while (fgets(buf, sizeof buf, f))
-        if (sscanf(buf, " reset = %39s", val) == 1)
+        if (sscanf(buf, " reset = %39s", val) == 1) {
             for (int i = 0; i < RESET_MODES; i++) if (!_stricmp(val, reset_name[i])) S.reset_mode = i;
+        } else if (sscanf(buf, " tools = %39s", val) == 1)
+            for (int i = 0; i < TOOL_KINDS; i++) if (!_stricmp(val, tool_name[i])) S.tool = i;
     fclose(f);
 }
 
@@ -634,6 +635,7 @@ static bool drives_menu(Ctx *c, u32 now, u32 down) {   // true while the menu ha
         save_choices();
         return true;
     }
+    if (rows[S.cursor].kind == ROW_TOOL && (side || pick)) { kit_choose(c, side ? side : 1); return true; }
     if (side) {   // the first drill of the next group, or of this one and then the one before
         int i = S.cursor + side;
         if (side > 0) while (i < nrows && rows[i].kind != ROW_GROUP) i++;
@@ -747,6 +749,7 @@ static void steve_frame(Ctx *c) {
             if (d.blocks) blocks_frame(c, d);
         }
     }
+    kit_frame(c);
     last_jumps = jumps; last_status = status; last_situation = situation;
     read_camera();
 }
@@ -892,23 +895,28 @@ static bool project(const State &s, float x, float y, float *sx, float *sy) {
 }
 
 static void draw_menu(const State &s, float u) {
-    const int shown = 13, first = 1, list = nrows - first, cur = std::max(0, std::min(s.cursor, nrows - 1));   // (row 0, the reset choice, stays above the list)
+    const int shown = 13, first = 2, list = nrows - first, cur = std::max(0, std::min(s.cursor, nrows - 1));   // (rows 0 and 1, the choices, stay above the list)
     const int top = std::max(0, std::min(cur - first - shown / 2, list - shown)), lines = std::min(list, shown);
-    const float w = 660 * u, h = (262 + 32 * lines) * u, x = 48 * u, y = 60 * u, in = x + 26 * u, room = w - 52 * u;
+    const float w = 660 * u, h = (300 + 32 * lines) * u, x = 48 * u, y = 60 * u, in = x + 26 * u, room = w - 52 * u;
     const Row &at = rows[cur];
     rect(x, y, w, h, PANEL); rect(x, y, 5 * u, h, GOOD);
     text(in, y + 12 * u, 30 * u, INK, "Steve Lab");
     text(x + w - 26 * u, y + 22 * u, 16 * u, DIM, "Attack: start    Special: close", 2);
     float ry = y + 62 * u;
-    rect(x + 14 * u, ry, w - 28 * u, 34 * u, at.kind == ROW_RESET ? RGBA(250, 196, 72, 80) : RGBA(52, 57, 50, 160));
-    text(in, ry + 4 * u, 20 * u, INK, "Reset after a try");
-    float cx = x + w - 26 * u;
-    for (int i = RESET_MODES - 1; i >= 0; i--) {   // (all the choices side by side, the one in use lit)
-        float tw = text_width(18 * u, reset_name[i], (int)strlen(reset_name[i])) + 24 * u;
-        if (i == s.reset_mode) rect(cx - tw, ry + 4 * u, tw, 26 * u, GOLD);
-        text(cx - tw / 2, ry + 4 * u, 18 * u, i == s.reset_mode ? RGBA(20, 22, 18, 255) : DIM, reset_name[i], 1);
-        cx -= tw + 6 * u;
-    }
+    auto choice = [&](const char *title, const char *const *name, int n, int now, bool here) {
+        rect(x + 14 * u, ry, w - 28 * u, 34 * u, here ? RGBA(250, 196, 72, 80) : RGBA(52, 57, 50, 160));
+        text(in, ry + 4 * u, 20 * u, INK, title);
+        float cx = x + w - 26 * u;
+        for (int i = n - 1; i >= 0; i--) {   // (all the choices side by side, the one in use lit)
+            float tw = text_width(18 * u, name[i], (int)strlen(name[i])) + 24 * u;
+            if (i == now) rect(cx - tw, ry + 4 * u, tw, 26 * u, GOLD);
+            text(cx - tw / 2, ry + 4 * u, 18 * u, i == now ? RGBA(20, 22, 18, 255) : DIM, name[i], 1);
+            cx -= tw + 6 * u;
+        }
+    };
+    choice("Reset after a try", reset_name, RESET_MODES, s.reset_mode, at.kind == ROW_RESET);
+    ry += 38 * u;
+    choice("Tools", tool_name, TOOL_KINDS, s.tool, at.kind == ROW_TOOL);
     const float ly = ry + 44 * u;
     for (int i = top; i < top + lines; i++) {
         const Row &r = rows[first + i];
@@ -924,8 +932,8 @@ static void draw_menu(const State &s, float u) {
         rect(x + w - 10 * u, ly + bh * top / list, 4 * u, bh * lines / list, GOOD);
     }
     const float fy = y + h - 142 * u;
-    text_lines(in, fy, 16 * u, GOLD, at.kind == ROW_RESET ? reset_hint[s.reset_mode] : at.kind == ROW_DRILL ? drills[at.drill].hint : "Pick a drill. It starts from where Steve stands, the way he faces.", room, 2, 22 * u);
-    text(in, fy + 56 * u, 15 * u, DIM, at.kind == ROW_RESET ? "Left / Right or Attack: change" : "Left / Right: next group    Top row: how a try resets");
+    text_lines(in, fy, 16 * u, GOLD, at.kind == ROW_RESET ? reset_hint[s.reset_mode] : at.kind == ROW_TOOL ? "What Steve's tools are made of. Every try starts with all four whole and the same resources." : at.kind == ROW_DRILL ? drills[at.drill].hint : "Pick a drill. It starts from where Steve stands, the way he faces.", room, 2, 22 * u);
+    text(in, fy + 56 * u, 15 * u, DIM, at.kind == ROW_RESET || at.kind == ROW_TOOL ? "Left / Right or Attack: change" : "Left / Right: next group    Top rows: reset and tools");
     text(in, fy + 80 * u, 15 * u, DIM, "F9 or Shield + Down taunt: this menu");
     text(in, fy + 104 * u, 15 * u, DIM, "F10: save the blocks on stage as a drill    F12: reload steve_lab.ini");
 }
@@ -1157,6 +1165,7 @@ extern "C" MOD_EXPORT void mod_init(const HookApi *a) {
     S.drill = -1;
     load_choices();
     if ((e = getenv("STEVELAB_RESET"))) S.reset_mode = !_stricmp(e, "instant");   // (tests; not saved)
+    if ((e = getenv("STEVELAB_TOOLS"))) for (int i = 0; i < TOOL_KINDS; i++) if (!_stricmp(e, tool_name[i])) S.tool = i;   // (likewise)
     load_drills();
     setup_init();
     if (!api->install_name("_ZN7lua2cpp16L2CFighterCommon31sys_line_system_control_fighterEv", frame_line, nullptr, &line_orig)) { say("no hook: %s", api->error()); return; }

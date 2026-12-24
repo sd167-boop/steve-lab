@@ -17,6 +17,7 @@ struct Setup {
 };
 static Setup setups[MAX_DRILLS];                     // (by the drill's number)
 static void setup_clear(int n) { setups[n] = Setup(); }
+static float setup_percent(int n) { return setups[n].foe ? setups[n].percent : 0; }   // (for kit.inc)
 
 static bool setup_key(int n, const char *key, char *val, int line) {   // false: not a key of a setup
     Setup &s = setups[n];
@@ -197,11 +198,7 @@ static void setup_foe_put(Ctx *c, const Setup &s) {
     put(c, foe, T.fx, T.fy, s.act == FOE_HANG ? (T.fx > 0 ? -1.f : 1.f) : T.fx > T.sx ? -1.f : 1.f, air ? KS.fall : K.wait);
     if (KS.cliff_count >= 0) callx(c, f_set_int, foe, 0, (u32)KS.cliff_count);   // (the ledge can only be taken so often without landing)
     if (KS.shield >= 0) call_with_float(c, f_set_float, foe, 50, (u32)KS.shield);
-    float now = callf(c, f_damage, foe, 0);
-    if (now != s.percent) {
-        if (now > 0) call_with_float(c, f_heal, foe, -now);
-        if (s.percent > 0) call_with_float(c, f_add_damage, foe, s.percent);
-    }
+    kit_foe_percent(c);
     T.regrab = 40;
 }
 static void setup_foe_wait(Ctx *c, const Setup &s) { // keeps the opponent as the setup wants it until the clock starts
@@ -251,14 +248,8 @@ static int setup_hold(const Setup &s, bool good) {
 }
 static void setup_reset(Ctx *c) {                    // back to the start: the blocks, Steve, the opponent, the clock
     int gone = clear_blocks(c, S.ax, S.ay);
-    static const int full[] = {36, 18, 12, 12, 0, 2, 0};
-    for (int i = 0; i < 7; i++) {
-        int have = (int)callx(c, f_get_material, steve, i);
-        if (have < full[i]) callx(c, f_add_material, steve, i, full[i] - have);
-    }
-    float hurt = callf(c, f_damage, steve, 0);
-    if (hurt > 0) call_with_float(c, f_heal, steve, -hurt);
     begin_try();
+    kit_reset(c);
     T.prep = 28; T.held = false; T.placed = 0; T.wrong = -1; T.ko = T.foe_late = false; T.idle = T.run = 0;
     foe_shields = false;
     memcpy(T.against, T.best, sizeof T.against);
