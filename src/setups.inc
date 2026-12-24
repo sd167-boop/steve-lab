@@ -576,7 +576,7 @@ static void draw_setup(const State &s, const Drill &d, float u) {
             }
             if (i && tag[i - 1].w > 0) {             // (the next move of the same gap: right under the one before)
                 tag[i] = {tag[i - 1].x > px[i] ? tag[i - 1].x : tag[i - 1].x + tag[i - 1].w - w, tag[i - 1].y + h + 6 * u, w, h};
-                bool free = tag[i].y + h < H - 180 * u;
+                bool free = tag[i].y + h < H - 180 * u && tag[i].x > 8 * u && tag[i].x + w < W - 8 * u;
                 for (int j = 0; j < p.items && free; j++) free = !(drawn(p.item[j]) && meet(tag[i], box[j]));
                 if (free) continue;
             }

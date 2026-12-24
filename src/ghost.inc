@@ -34,7 +34,7 @@ static void make_patterns() {
             *p[P_TNT] = band ? (ink ? shade(30, 28, 30, 100) : shade(232, 226, 216, n < 30 ? 93 : 100)) : shade(214, 58, 36, x % 4 == 3 ? 62 : x % 4 == 0 ? 116 : n < 25 ? 90 : 100);
             int cx = x % 4, cy = y % 4;
             *p[P_TNT_END] = (cx == 1 || cx == 2) && (cy == 1 || cy == 2) ? shade(226, 206, 180, 100) : shade(196, 52, 34, cx == 3 || cy == 3 ? 60 : 100);
-            *p[P_IRON] = shade(84, 86, 92, rim ? 118 : n < 20 ? 86 : n > 82 ? 114 : 100);
+            *p[P_IRON] = shade(62, 64, 70, rim ? 122 : n < 20 ? 86 : n > 82 ? 114 : 100);
             bool gap = y % 4 == 3, joint = (x + (y / 4 % 2) * 7) % 14 == 3;
             *p[P_PLANK] = shade(164, 124, 74, gap || joint ? 62 : n < 24 ? 90 : 104);
             if ((x == 3 || x == 12) && y > 3 && y < 12) *p[P_PLANK] = shade(96, 98, 104, 100);
@@ -85,7 +85,7 @@ struct Box { float x, y, w, h; };
 
 // The picture of one ghost is made in a tile of its own, solid and with depth, and laid over the game's in one go: where
 // two of its faces cover each other it is no thicker, and its outline is that of the whole thing.
-enum { TILE = 512 };
+enum { TILE = 536 };
 static u32 tile[TILE * TILE];
 static float tile_near[TILE * TILE];
 static void tile_face(const Eye &e, int tx, int ty, int tw, int th, const float o[3], const float a[3], const float b[3], const u32 *tex, int light) {
@@ -206,10 +206,10 @@ static void draw_marked(const Eye &e, int kind, float x, float y, const Box &b, 
         return;
     }
     const bool now = m.state == MARK_NEXT;
-    l.alpha = now ? 0.70f + 0.10f * m.beat : 0.54f;
+    l.alpha = now ? 0.70f + 0.10f * m.beat : 0.58f;
     l.line = now ? RGBA(255, 255, 255, 255) : RGBA(232, 242, 255, 200);
     l.edge = now ? edge * 1.6f : edge;
-    l.fill = m.fill; l.fill_col = RGBA(250, 196, 72, 80);
+    l.fill = m.fill; l.fill_col = RGBA(250, 196, 72, 56);
     if (now) { l.halo = (2 + 6 * m.beat) * u; l.halo_col = RGBA(255, 255, 255, (int)(200 - 130 * m.beat)); }
     draw_ghost(e, kind, x, y, l);
     char t[8];

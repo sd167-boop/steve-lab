@@ -995,7 +995,9 @@ static void draw_timing(const State &s, const Drill &d, float u) {
 #include "ghost.inc"
 static void draw_blocks(const State &s, const Drill &d, float u) {
     const Eye eye = eye_of(s);
-    for (int i = 0; i < d.cells && eye.on; i++) {
+    for (int n = 0; n < 2 * d.cells && eye.on; n++) {   // (those that are done last, on top)
+        const int i = n % d.cells;
+        if (s.filled[i] != (n >= d.cells)) continue;
         const float mx = s.ax + d.cell[i].x * s.dir * s.grid, foot = s.ay + (d.cell[i].y - 0.5f) * s.grid;
         const Box b = ghost_box(eye, G_DIRT, mx, foot);
         GhostMark m = {};
