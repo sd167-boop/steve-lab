@@ -393,6 +393,7 @@ static void setup_frame(Ctx *c, u32 now, u32 down, int status, int situation);
 static void setup_init();
 static void setup_foe_log(Ctx *c);
 static void setup_foe_quiet(Ctx *c);
+static void ghost_frame(Ctx *c);
 static float SNAP_OFF = 0, WALK = 0;   // STEVELAB_OFF=<units>, STEVELAB_WALK=<units>: start that far from the middle, and move on by so much each try (tests)
 static void start_drill(Ctx *c, int n) {
     if (n < 0 || n >= ndrills) return;
@@ -791,6 +792,7 @@ static void frame_line(Ctx *c, void *) {
                     say("Steve found");
                 }
                 steve_frame(c);
+                ghost_frame(c);
                 S.steve_x = callf(c, f_pos_x, steve); S.steve_y = callf(c, f_pos_y, steve);
                 if (dump_all) { dump_x = callf(c, f_pos_x, steve); dump_y = callf(c, f_pos_y, steve); dumping = true; }
             } else if (entry != 0) { foe = boma; foe_seen = ticks; setup_foe_quiet(c); if (verbose > 1) setup_foe_log(c); }
@@ -990,17 +992,22 @@ static void draw_timing(const State &s, const Drill &d, float u) {
     } else if (s.phase == RESULT) text_fit(x + 16 * u, y + h - 34 * u, 21 * u, s.good ? GOOD : BAD, s.verdict, w - 32 * u);
     else text_fit(x + 16 * u, y + h - 31 * u, 16 * u, DIM, s.phase == READY ? d.hint : "", w - 32 * u);
 }
+#include "ghost.inc"
 static void draw_blocks(const State &s, const Drill &d, float u) {
-    if (s.cam)
-        for (int i = 0; i < d.cells; i++) {
-            float mx = s.ax + d.cell[i].x * s.dir * s.grid, my = s.ay + d.cell[i].y * s.grid, h = s.grid / 2, x0, y0, x1, y1;
-            if (!project(s, mx - h, my + h, &x0, &y0) || !project(s, mx + h, my - h, &x1, &y1)) continue;
-            rect(x0, y0, x1 - x0, y1 - y0, s.filled[i] ? RGBA(120, 214, 96, 60) : RGBA(190, 225, 255, 95));
-            frame_rect(x0, y0, x1 - x0, y1 - y0, std::max(2.f, 2 * u), s.filled[i] ? GOOD : RGBA(225, 240, 255, 220));
-            char t[8];
-            snprintf(t, sizeof t, "%d", i + 1);
-            if (!s.filled[i]) text((x0 + x1) / 2, (y0 + y1) / 2 - 12 * u, 20 * u, INK, t, 1);
+    const Eye eye = eye_of(s);
+    for (int i = 0; i < d.cells && eye.on; i++) {
+        const float mx = s.ax + d.cell[i].x * s.dir * s.grid, foot = s.ay + (d.cell[i].y - 0.5f) * s.grid;
+        const Box b = ghost_box(eye, G_DIRT, mx, foot);
+        GhostMark m = {};
+        if (b.w <= 0 || !see(eye, mx, foot + s.grid / 2, s.grid / 2, &m.x, &m.y)) continue;
+        m.number = i + 1;
+        m.state = s.filled[i] ? MARK_DONE : MARK_WAITING;
+        for (int k = 0; k < d.cells; k++) {          // (a side that lies against another block is not seen)
+            const int dx = (d.cell[k].x - d.cell[i].x) * (s.dir < 0 ? -1 : 1), dy = d.cell[k].y - d.cell[i].y;
+            m.hide |= !dx && dy == 1 ? HIDE_TOP : !dy && dx == -1 ? HIDE_LEFT : !dy && dx == 1 ? HIDE_RIGHT : 0;
         }
+        draw_marked(eye, G_DIRT, mx, foot, b, m, u);
+    }
     float w = 620 * u, h = 100 * u, x = (W - w) / 2, y = 24 * u;
     rect(x, y, w, h, PANEL);
     draw_header(s, d, x, y, w, u);

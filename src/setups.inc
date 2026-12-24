@@ -7,7 +7,8 @@ enum { MAX_ITEMS = 24 };
 enum { AT_CENTER, AT_LEDGE };
 enum { FOE_STAND, FOE_HANG, FOE_FALL, FOE_LAUNCH, FOE_SHIELD };
 static const char *const foe_acts[] = {"stand", "hang", "fall", "launch", "shield"};
-struct SetupItem { bool cell; int x, y; char text[48]; };
+struct SetupItem { bool cell, ghost; int x, y; char text[48]; int kind; float gx, gy; bool from_start; };   // a real block to place, a thing only shown, or a move. kind: G_*; gx, gy: in cells, a cell's too; from_start: gx counts from where Steve starts
+static bool drawn(const SetupItem &i) { return i.cell || i.ghost; }
 struct Setup {
     int anchor; float x, y; bool in;                 // where Steve starts
     bool foe; int foe_anchor, act; float fx, fy, percent, vx, vy;
@@ -33,11 +34,23 @@ static bool setup_key(int n, const char *key, char *val, int line) {   // false:
         for (int i = 0; i < 5; i++) if (!_strnicmp(trim(b), foe_acts[i], strlen(foe_acts[i]))) s.act = i;
         if (s.act < 0) { if (*b) say("line %d: %s is no state for an opponent: stand taken", line, b); s.act = FOE_STAND; }
         if (s.act == FOE_LAUNCH && sscanf(b, "%*[^:]:%f:%f", &s.vx, &s.vy) != 2) say("line %d: launch:vx:vy", line);
-    } else if (!strcmp(key, "do") || !strcmp(key, "cell")) {
+    } else if (!strcmp(key, "do") || !strcmp(key, "cell") || !strcmp(key, "ghost")) {
         if (s.items == MAX_ITEMS) { say("line %d: more than %d steps", line, MAX_ITEMS); return true; }
         SetupItem it = {};
         it.cell = *key == 'c';
-        if (it.cell) { if (sscanf(val, "%d , %d , %47[^\n]", &it.x, &it.y, it.text) < 2) { say("line %d: a cell is x, y, label", line); return true; } }
+        it.ghost = *key == 'g';
+        if (it.cell) {                               // (a last word that names a thing is its picture: dirt when there is none)
+            if (sscanf(val, "%d , %d , %47[^\n]", &it.x, &it.y, it.text) < 2) { say("line %d: a cell is x, y, label, picture", line); return true; }
+            it.gx = (float)it.x; it.gy = (float)it.y;
+            char *last = strrchr(it.text, ',');
+            int kind = last ? ghost_kind(trim(last + 1)) : -1;
+            if (kind >= 0) { it.kind = kind; *last = 0; trim(it.text); }
+        } else if (it.ghost) {
+            const int n = sscanf(val, "%31[^,], %47[^,], %f , %47[^\n]", a, b, &it.gy, it.text);
+            it.from_start = !_strnicmp(b, "start", 5);
+            if (n < 3 || (it.kind = ghost_kind(trim(a))) < 0 || (sscanf(b + (it.from_start ? 5 : 0), "%f", &it.gx) < 1 && !it.from_start)) { say("line %d: a ghost is dirt | anvil | tnt | table | minecart, x, y, label", line); return true; }
+            if (!it.text[0]) snprintf(it.text, sizeof it.text, "%s", trim(a));
+        }
         else snprintf(it.text, sizeof it.text, "%s", val);
         s.item[s.items++] = it;
         s.cells += it.cell;
@@ -318,11 +331,13 @@ static bool setup_start(Ctx *c, int n) {             // from start_drill: false 
     return true;
 }
 
+static float item_x(const SetupItem &i) { return (i.from_start ? T.sx : S.ax) + i.gx * S.dir * S.grid; }   // the middle of its foot
+static float item_y(const SetupItem &i) { return S.ay + (i.gy - 0.5f) * S.grid; }
 static int next_cell(const Setup &s) {               // the next block to place, or -1
     for (int i = 0; i < s.items; i++) if (s.item[i].cell && T.done[i] < 0) return i;
     return -1;
 }
-static int cell_number(const Setup &s, int i) { int n = 0; for (int k = 0; k <= i; k++) n += s.item[k].cell; return n; }
+static int cell_number(const Setup &s, int i) { int n = 0; for (int k = 0; k <= i; k++) n += drawn(s.item[k]); return n; }   // (the things only shown count too: the numbers are the order)
 static bool cell_on(Ctx *c, const SetupItem &i) { return block_at(c, S.ax + i.x * S.dir * S.grid, S.ay + i.y * S.grid); }
 
 static void swallow_buttons(Ctx *c) {                // (the stick stays: walking about is fine)
@@ -446,6 +461,31 @@ static void setup_init() {
     if (!api->install_name(LB("35ControlModule__check_button_on_impl") "i", button_on, nullptr, &on_orig) ||
         !api->install_name(LB("36ControlModule__check_button_off_impl") "i", button_off, nullptr, &off_orig)) say("no shield for opponents: %s", api->error());
 }
+// Is the real thing there? An anvil, TNT, minecart or table of Steve's within a block of its ghost (shown, not graded).
+static bool ghost_there[MAX_ITEMS], ghost_done[MAX_ITEMS];   // now; at some time in this try
+static Fn f_article_num = {LB("27ArticleModule__get_num_impl") "i"}, f_article = {LB("39ArticleModule__get_article_from_no_impl") "ii"},
+          f_article_id = {"_ZN3app8lua_bind34Article__get_battle_object_id_implEPNS_7ArticleE"}, f_accessor = {"_ZN3app16sv_battle_object15module_accessorEj"};
+static void ghost_frame(Ctx *c) {
+    static int kinds[G_KINDS] = {-2};
+    if (kinds[0] == -2) {
+        static const char *const names[G_KINDS] = {nullptr, "FIGHTER_PICKEL_GENERATE_ARTICLE_FORGE", nullptr, "FIGHTER_PICKEL_GENERATE_ARTICLE_TABLE", "FIGHTER_PICKEL_GENERATE_ARTICLE_TROLLEY"};
+        for (int i = 0; i < G_KINDS; i++) kinds[i] = names[i] ? constant(c, names[i], -1) : i == G_TNT ? 3 : -1;   // (3: seen in a match, its name is not known)
+    }
+    memset(ghost_there, 0, sizeof ghost_there);
+    if (S.drill < 0 || S.drill >= ndrills || !drills[S.drill].setup || T.prep || S.phase == READY) { memset(ghost_done, 0, sizeof ghost_done); return; }
+    const Setup &s = setups[S.drill];
+    for (int i = 0; i < s.items; i++) {
+        const int kind = s.item[i].ghost ? kinds[s.item[i].kind] : -1;
+        for (int k = 0, n = kind < 0 ? 0 : std::min(4, (int)callx(c, f_article_num, steve, (u32)kind)); k < n; k++) {
+            u64 a = callx(c, f_article, steve, (u32)kind, k);
+            u32 id = a ? (u32)callx(c, f_article_id, a) : ~0u;
+            u64 b = id >> 28 == 1 && callx(c, f_active, id) & 1 ? callx(c, f_accessor, id) : 0;
+            if (!b) continue;
+            const float x = callf(c, f_pos_x, b) + (s.item[i].kind == G_TNT ? 7.8f * callf(c, f_lr, b) : 0);   // (a TNT's own point is at its side)
+            if (fabsf(x - item_x(s.item[i])) < S.grid * 0.7f && fabsf(callf(c, f_pos_y, b) - item_y(s.item[i])) < S.grid * 0.5f) ghost_there[i] = ghost_done[i] = true;
+        }
+    }
+}
 static Fn f_get_float = {LB("26WorkModule__get_float_impl") "i"};
 static void setup_foe_quiet(Ctx *c) {                // a CPU does nothing of its own until the clock starts (Training's climbs back up)
     if (S.drill < 0 || S.drill >= ndrills || !drills[S.drill].setup || S.phase != READY || !setups[S.drill].foe) return;
@@ -473,7 +513,6 @@ static void line(float x0, float y0, float x1, float y1, float t, u32 col) {
             if (cover > 0) blend(i, j, col, (int)(255 * std::min(1.f, cover)));
         }
 }
-struct Box { float x, y, w, h; };
 static bool meet(const Box &a, const Box &b) { return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h; }
 
 static void draw_setup(const State &s, const Drill &d, float u) {
@@ -492,13 +531,14 @@ static void draw_setup(const State &s, const Drill &d, float u) {
     float beat = 0.5f + 0.5f * sinf((float)(ticks % 40) * 6.2832f / 40);
     Box box[MAX_ITEMS] = {}, tag[MAX_ITEMS] = {};
     float px[MAX_ITEMS + 1] = {}, py[MAX_ITEMS + 1] = {};   // where the travelling dot stops for each step (0: Steve)
-    bool seen = s.cam && project(s, T.sx, T.sy + s.grid * 0.6f, &px[0], &py[0]);
+    const Eye eye = eye_of(s);
+    bool seen = eye.on && project(s, T.sx, T.sy + s.grid * 0.6f, &px[0], &py[0]);
+    auto foot_x = [&](int i) { return item_x(p.item[i]); };
+    auto foot_y = [&](int i) { return item_y(p.item[i]); };
     for (int i = 0; i < p.items && seen; i++) {
-        if (!p.item[i].cell) continue;
-        float mx = s.ax + p.item[i].x * s.dir * s.grid, my = s.ay + p.item[i].y * s.grid, h = s.grid / 2, x0 = 0, y0 = 0, x1 = 0, y1 = 0;
-        seen = project(s, mx - h, my + h, &x0, &y0) && project(s, mx + h, my - h, &x1, &y1);
-        box[i] = {x0, y0, x1 - x0, y1 - y0};
-        px[i + 1] = (x0 + x1) / 2; py[i + 1] = (y0 + y1) / 2;
+        if (!drawn(p.item[i])) continue;
+        box[i] = ghost_box(eye, p.item[i].kind, foot_x(i), foot_y(i));
+        seen = box[i].w > 0 && see(eye, foot_x(i), foot_y(i) + shapes[p.item[i].kind].number, s.grid / 2, &px[i + 1], &py[i + 1]);
     }
     // The panel: the clock, the best and the target, then the order with each block's time.
     float w = 900 * u, x = (W - w) / 2, y = 20 * u;
@@ -507,7 +547,7 @@ static void draw_setup(const State &s, const Drill &d, float u) {
     int rows = 1;
     for (int i = 0; i < p.items; i++) {
         char t[64];
-        if (p.item[i].cell) snprintf(t, sizeof t, "%d %s", cell_number(p, i), p.item[i].text); else snprintf(t, sizeof t, "%s", p.item[i].text);
+        if (drawn(p.item[i])) snprintf(t, sizeof t, "%d %s", cell_number(p, i), p.item[i].text); else snprintf(t, sizeof t, "%s", p.item[i].text);
         wide[i] = std::max(p.item[i].cell ? 74 * u : 0.f, text(-9999, 0, 16 * u, INK, t) + 18 * u);
         if (cx + wide[i] > room && cx > x + 20 * u) { rows++; cx = x + 16 * u; }
         cx += wide[i] + 8 * u;
@@ -515,16 +555,16 @@ static void draw_setup(const State &s, const Drill &d, float u) {
     const float high = (88 + 50 * rows + 30) * u;
     const float under = y + high + 8 * u;            // (captions stay below it)
     float gx0 = 1e9f, gx1 = -1e9f;                   // the ghosts which reach up to the panel
-    for (int i = 0; i < p.items && seen; i++) if (p.item[i].cell && box[i].y < under) { gx0 = std::min(gx0, box[i].x); gx1 = std::max(gx1, box[i].x + box[i].w); }
+    for (int i = 0; i < p.items && seen; i++) if (drawn(p.item[i]) && box[i].y < under) { gx0 = std::min(gx0, box[i].x); gx1 = std::max(gx1, box[i].x + box[i].w); }
     bar_place(s, u, high, w, w, gx0, gx1, &x, &w);
     room = x + w - 16 * u;
     if (seen && T.prep < 20) {
         // A move's caption goes beside the blocks it comes between, where it covers none.
         for (int i = 0; i < p.items; i++) {
-            if (p.item[i].cell) continue;
+            if (drawn(p.item[i])) continue;
             int a = i, b = i;
-            while (a >= 0 && !p.item[a].cell) a--;
-            while (b < p.items && !p.item[b].cell) b++;
+            while (a >= 0 && !drawn(p.item[a])) a--;
+            while (b < p.items && !drawn(p.item[b])) b++;
             float ax = a >= 0 ? px[a + 1] : px[0], ay = a >= 0 ? py[a + 1] : py[0], bx = b < p.items ? px[b + 1] : ax, by = b < p.items ? py[b + 1] : ay;
             px[i + 1] = (ax + bx) / 2; py[i + 1] = (ay + by) / 2;
             float w = text(-9999, 0, 19 * u, INK, p.item[i].text) + 20 * u, h = 30 * u, cell = b < p.items ? box[b].w : a >= 0 ? box[a].w : 60 * u, gap = cell * 0.6f + 12 * u;
@@ -537,7 +577,7 @@ static void draw_setup(const State &s, const Drill &d, float u) {
             if (i && tag[i - 1].w > 0) {             // (the next move of the same gap: right under the one before)
                 tag[i] = {tag[i - 1].x > px[i] ? tag[i - 1].x : tag[i - 1].x + tag[i - 1].w - w, tag[i - 1].y + h + 6 * u, w, h};
                 bool free = tag[i].y + h < H - 180 * u;
-                for (int j = 0; j < p.items && free; j++) free = !(p.item[j].cell && meet(tag[i], box[j]));
+                for (int j = 0; j < p.items && free; j++) free = !(drawn(p.item[j]) && meet(tag[i], box[j]));
                 if (free) continue;
             }
             float side = px[i + 1] < W / 2 ? -1.f : 1.f;
@@ -547,50 +587,43 @@ static void draw_setup(const State &s, const Drill &d, float u) {
                 float mid = std::max(fabsf(ax - bx) / 2, 0.f) + gap;
                 Box t = {way > 0 ? px[i + 1] + mid : px[i + 1] - mid - w, py[i + 1] - h / 2 + up, w, h};
                 bool free = t.x > 8 * u && t.x + t.w < W - 8 * u && t.y > under && t.y + t.h < H - 180 * u;
-                for (int j = 0; j < p.items && free; j++) free = !(n < 26 && p.item[j].cell && meet(t, box[j])) && !(j < i && tag[j].w > 0 && meet(t, tag[j]));
+                for (int j = 0; j < p.items && free; j++) free = !(n < 26 && drawn(p.item[j]) && meet(t, box[j])) && !(j < i && tag[j].w > 0 && meet(t, tag[j]));
                 if (n == 52) t.y = std::max(t.y, under);
                 if (free || n == 52) { tag[i] = t; break; }
             }
         }
-        // the way from block to block
+        // the way from thing to thing
+        auto is_now = [&](int i) { return p.item[i].cell ? i == next : next >= 0 ? i < next && i > prev : i > prev && s.phase == RESULT && s.good; };
         int from = -1;
         for (int i = 0; i < p.items; i++) {
-            if (!p.item[i].cell) continue;
-            bool now = i == next;
+            if (!drawn(p.item[i])) continue;
+            bool now = is_now(i);
             if (waiting || (now && s.phase == RUNNING)) line(px[from + 1], py[from + 1], px[i + 1], py[i + 1], 2 * u, RGBA(250, 196, 72, now ? 170 : 80));
             from = i;
         }
-        for (int i = p.items - 1; i >= 0; i--) {     // the blocks (the first ones on top)
-            if (!p.item[i].cell) continue;
-            const Box &b = box[i];
-            char t[8];
-            snprintf(t, sizeof t, "%d", cell_number(p, i));
+        for (int i = p.items - 1; i >= 0; i--) {     // the things (the first ones on top)
+            const SetupItem &it = p.item[i];
+            if (!drawn(it)) continue;
             bool again = false;                      // (the same cell once more, later: one number at a time)
-            for (int k = 0; k < i; k++) again |= p.item[k].cell && p.item[k].x == p.item[i].x && p.item[k].y == p.item[i].y && T.done[k] < 0;
-            for (int k = i + 1; k < p.items; k++) again |= p.item[k].cell && p.item[k].x == p.item[i].x && p.item[k].y == p.item[i].y && T.done[k] >= 0;
+            for (int k = 0; k < i; k++) again |= it.cell && p.item[k].cell && p.item[k].x == it.x && p.item[k].y == it.y && T.done[k] < 0;
+            for (int k = i + 1; k < p.items; k++) again |= it.cell && p.item[k].cell && p.item[k].x == it.x && p.item[k].y == it.y && T.done[k] >= 0;
             if (again) continue;
-            float edge = std::max(2.f, 2 * u);
-            if (T.done[i] >= 0) {
-                u32 col = i == T.wrong ? BAD : GOOD;
-                rect(b.x, b.y, b.w, b.h, fade(col, T.was[i] ? 0.42f : 0.18f));   // (a block that broke pales, and still counts)
-                frame_rect(b.x, b.y, b.w, b.h, i == T.wrong ? edge * 2 : edge, col);
-                text(b.x + 5 * u, b.y + 1 * u, 17 * u, INK, t);
-                continue;
+            GhostMark m = {};
+            m.number = cell_number(p, i);
+            m.x = px[i + 1]; m.y = py[i + 1];
+            m.state = it.cell ? T.done[i] < 0 ? i == next ? MARK_NEXT : MARK_WAITING : i == T.wrong ? MARK_WRONG : T.was[i] ? MARK_DONE : MARK_GONE
+                              : ghost_there[i] ? MARK_DONE : ghost_done[i] ? MARK_GONE : is_now(i) ? MARK_NEXT : MARK_WAITING;
+            m.beat = beat;
+            if (m.state <= MARK_NEXT) m.fill = lit > i ? 1 : lit == i ? std::max(0.f, std::min(1.f, (in - 0.45f) / 0.4f)) : 0;
+            for (int k = 0; k < p.items; k++) {      // (a side that lies against another block is not seen)
+                if (!it.cell || !p.item[k].cell) continue;
+                int dx = (p.item[k].x - it.x) * (s.dir < 0 ? -1 : 1), dy = p.item[k].y - it.y;
+                m.hide |= !dx && dy == 1 ? HIDE_TOP : !dy && dx == -1 ? HIDE_LEFT : !dy && dx == 1 ? HIDE_RIGHT : 0;
             }
-            bool now = i == next;
-            float pulse = now ? beat : 0;
-            rect(b.x, b.y, b.w, b.h, RGBA(190, 225, 255, (int)(now ? 80 + 50 * pulse : 48)));
-            if (lit > i) rect(b.x, b.y, b.w, b.h, RGBA(250, 196, 72, 80));
-            else if (lit == i) { float f = std::max(0.f, std::min(1.f, (in - 0.45f) / 0.4f)); rect(b.x, b.y + b.h * (1 - f), b.w, b.h * f, RGBA(250, 196, 72, 80)); }
-            frame_rect(b.x + edge, b.y + edge, b.w - 2 * edge, b.h - 2 * edge, edge * (now ? 2 : 1), RGBA(0, 0, 0, now ? 120 : 80));   // (to stand out from a bright sky too)
-            frame_rect(b.x, b.y, b.w, b.h, now ? edge * 1.6f : edge, now ? RGBA(255, 255, 255, 255) : RGBA(225, 240, 255, 190));
-            if (now) { float g = (3 + 7 * pulse) * u; frame_rect(b.x - g, b.y - g, b.w + 2 * g, b.h + 2 * g, edge, RGBA(255, 255, 255, (int)(170 - 130 * pulse))); }
-            float size = std::min(34 * u, b.h * 0.62f);
-            line(px[i + 1], py[i + 1], px[i + 1], py[i + 1], size * 1.25f, RGBA(10, 14, 18, now ? 190 : 130));
-            text(px[i + 1], py[i + 1] - size * 0.68f, size, now ? INK : fade(INK, 0.8f), t, 1);
+            draw_marked(eye, it.kind, foot_x(i), foot_y(i), box[i], m, u);
         }
         for (int i = 0; i < p.items; i++) {          // the moves: all while waiting, then those before the next block (or after the last)
-            if (p.item[i].cell) continue;
+            if (drawn(p.item[i])) continue;
             bool now = next >= 0 ? i < next && i > prev : i > prev && s.phase == RESULT && s.good, on = waiting ? lit == i : now;
             if (!waiting && !now) continue;
             const Box &t = tag[i];
@@ -628,11 +661,11 @@ static void draw_setup(const State &s, const Drill &d, float u) {
     for (int i = 0; i < p.items; i++) {
         if (cx + wide[i] > room && cx > x + 20 * u) { cx = x + 16 * u; cy += 50 * u; }
         const SetupItem &it = p.item[i];
-        bool now = it.cell ? i == next : next >= 0 ? i < next && i > prev : i > prev && s.phase == RESULT && s.good, done = it.cell ? T.done[i] >= 0 : i < prev;
-        u32 base = it.cell ? (done ? (i == T.wrong ? RGBA(238, 88, 78, 150) : RGBA(120, 214, 96, 110)) : now ? RGBA(190, 225, 255, 110) : CELL) : RGBA(92, 66, 12, now ? 235 : 120);
+        bool now = it.cell ? i == next : next >= 0 ? i < next && i > prev : i > prev && s.phase == RESULT && s.good, done = it.cell ? T.done[i] >= 0 : it.ghost ? ghost_done[i] : i < prev;
+        u32 base = drawn(it) ? (done ? (i == T.wrong ? RGBA(238, 88, 78, 150) : RGBA(120, 214, 96, 110)) : now ? RGBA(190, 225, 255, 110) : CELL) : RGBA(92, 66, 12, now ? 235 : 120);
         rect(cx, cy, wide[i], 24 * u, base);
         if (now || lit == i) frame_rect(cx, cy, wide[i], 24 * u, std::max(1.f, 2 * u), lit == i ? GOLD : INK);
-        if (it.cell) snprintf(t, sizeof t, "%d %s", cell_number(p, i), it.text); else snprintf(t, sizeof t, "%s", it.text);
+        if (drawn(it)) snprintf(t, sizeof t, "%d %s", cell_number(p, i), it.text); else snprintf(t, sizeof t, "%s", it.text);
         text(cx + 9 * u, cy + 1 * u, 16 * u, done || now || lit == i ? INK : DIM, t);
         if (it.cell && i != T.wrong) {               // this block's own time since the one before, against the best try's
             int split = T.done[i] >= 0 ? T.done[i] - before : -1, best = T.against[i] >= 0 ? T.against[i] - best_before : -1;
