@@ -26,7 +26,7 @@ static Fn f_article_on = {LB("28ArticleModule__is_exist_impl") "i"};
 static Fn f_article_off = {LB("32ArticleModule__remove_exist_impl") "iNS_22ArticleOperationTargetE"};
 static Fn f_kit_kind = {"_ZN3app16sv_battle_object4kindEj"};
 
-static struct { bool known; int shield, shield_max, block, bomb, article[8]; } KK;
+static struct { bool known; int shield, shield_max, block, bomb, table, article[8]; } KK;
 static const char *const kit_article[8] = {"TROLLEY", "PLATE", "STONE", "STUFF", "FORGE", "MELT", "FISHINGROD", "FENCE"};   // (minecart, pressure plate, ..., anvil, ...; not the crafting table, the wings or the tools)
 static int kit_wait;                                 // frames until the leftovers go once more
 
@@ -41,6 +41,7 @@ static void kit_constants(Ctx *c) {
     KK.shield_max = constant(c, "FIGHTER_INSTANCE_WORK_ID_FLOAT_GUARD_SHIELD_MAX", -1);
     KK.block = constant(c, "ITEM_KIND_PICKELOBJECT", -1);
     KK.bomb = constant(c, "ITEM_KIND_PICKELBOMB", -1);
+    KK.table = constant(c, "FIGHTER_PICKEL_GENERATE_ARTICLE_TABLE", -1);
     for (int i = 0; i < 8; i++) { char n[80]; snprintf(n, sizeof n, "FIGHTER_PICKEL_GENERATE_ARTICLE_%s", kit_article[i]); KK.article[i] = constant(c, n, -1); }
 }
 static void kit_tools(Ctx *c) {                      // all four whole again, of the chosen material (a broken one too)
@@ -113,6 +114,29 @@ static int kit_articles(Ctx *c, bool remove) {       // minecart, anvil, pressur
     for (int a : KK.article) if (a >= 0 && callx(c, f_article_on, steve, (u32)a) & 1) { n++; if (remove) callx(c, f_article_off, steve, (u32)a, 0); }
     return n;
 }
+// The crafting table: back where it stood when the drill was picked, also when it was broken or Steve made one elsewhere.
+static Fn f_article = {LB("31ArticleModule__get_article_impl") "i"}, f_article_id = {"_ZN3app8lua_bind34Article__get_battle_object_id_implEPNS_7ArticleE"};
+static Fn f_accessor = {"_ZN3app16sv_battle_object15module_accessorEj"};
+static Fn f_table = {PICKEL("12create_tableERNS_26BattleObjectModuleAccessorEbb")};
+static struct { int drill; bool had; float x, y; int wait; } KT = {-1};
+static u64 table_at(Ctx *c, float *x, float *y) {    // its module accessor, or 0
+    if (KK.table < 0 || !(callx(c, f_article_on, steve, (u32)KK.table) & 1)) return 0;
+    u64 a = callx(c, f_article, steve, (u32)KK.table);
+    u32 id = a ? (u32)callx(c, f_article_id, a) : 0;
+    if (!id || id == 0x50000000 || !(callx(c, f_active, id) & 1)) return 0;
+    u64 b = callx(c, f_accessor, id);
+    if (b) { *x = callf(c, f_pos_x, b); *y = callf(c, f_pos_y, b); }
+    return b;
+}
+static void kit_table(Ctx *c) {
+    float x, y;
+    if (!KT.had) return;
+    if (u64 b = table_at(c, &x, &y)) {
+        if (fabsf(x - KT.x) < 1) KT.y = y;           // (its height was read before it had landed, right after the start of a match)
+        else { vec[0] = KT.x; vec[1] = KT.y; vec[2] = vec[3] = 0; callx(c, f_set_pos, b, (u64)(uintptr_t)vec); if (verbose) say("the table goes back from %.1f to %.1f", x, KT.x); }
+        KT.wait = 0;
+    } else if (!KT.wait) { callx(c, f_table, steve, 0, 1); KT.wait = 60; if (verbose) say("a new table"); }   // (as the game does at the start of a match: free of charge. It comes at Steve's feet some frames later)
+}
 static void kit_log(Ctx *c, const char *when) {
     u64 o = steve_object(c);
     char t[300];
@@ -124,7 +148,9 @@ static void kit_log(Ctx *c, const char *when) {
     snprintf(t + n, sizeof t - n, " | Steve %.1f%% opponent %.1f%% | shield %.0f %.0f | jumps %d | stale %d | items %d articles %d", callf(c, f_damage, steve, 0), foe ? callf(c, f_damage, foe, 0) : 0,
              callf(c, f_kit_float, steve, (u32)KK.shield), foe ? callf(c, f_kit_float, foe, (u32)KK.shield) : 0, K.jump_count < 0 ? -1 : (int)callx(c, f_get_int, steve, (u32)K.jump_count),
              q ? q[0] : -1, kit_items(c, false), kit_articles(c, false));
-    say("kit %s: tools%s", when, t);
+    float x = 0, y = 0;
+    bool table = table_at(c, &x, &y) != 0;
+    say("kit %s: tools%s | table %s %.0f %.0f", when, t, table ? "at" : "none", x, y);
 }
 static void kit_numbers(Ctx *c) {
     kit_tools(c); kit_stocks(c);
@@ -144,9 +170,11 @@ static void kit_reset(Ctx *c) {
 }
 static void kit_frame(Ctx *c) {
     static int was = READY;
-    if (S.drill < 0 || S.drill >= ndrills) { was = READY; kit_wait = 0; return; }
+    if (S.drill < 0 || S.drill >= ndrills) { was = READY; kit_wait = 0; KT.drill = -1; return; }
     kit_constants(c);
-    if (kit_wait && (--kit_wait == 5 || !kit_wait) && S.phase == READY) { kit_items(c, true); kit_articles(c, true); }
+    if (KT.drill != S.drill) { KT = {}; KT.drill = S.drill; KT.had = table_at(c, &KT.x, &KT.y) != 0; }
+    if (kit_wait && (--kit_wait == 5 || !kit_wait) && S.phase == READY) { kit_items(c, true); kit_articles(c, true); if (!kit_wait) kit_table(c); }
+    if (KT.wait) { float x, y; if (table_at(c, &x, &y)) kit_table(c); else KT.wait--; }
     if (S.phase == READY) { kit_set_percent(c, steve, 0); kit_foe_percent(c); }   // (a late hit, the last try's or one while he walks about)
     if (S.phase == RUNNING && was != RUNNING) { if (!drills[S.drill].blocks) kit_numbers(c); if (verbose) kit_log(c, "at the start of a try"); }
     static const bool wear = getenv("STEVELAB_WEAR") != nullptr;   // (tests: a result breaks every tool, takes and gives resources and hurts both)
@@ -157,12 +185,15 @@ static void kit_frame(Ctx *c) {
         callx(c, f_sub_material, steve, 0, 20); callx(c, f_add_material, steve, 4, 5); callx(c, f_add_material, steve, 6, 3);
         call_with_float(c, f_add_damage, steve, 33);
         if (foe) call_with_float(c, f_add_damage, foe, 21);
+        static int turn;
+        if (KK.table >= 0 && turn++ & 1) callx(c, f_article_off, steve, (u32)KK.table, 0);   // (every other time no table is left)
         kit_log(c, "worn");
     }
     was = S.phase;
 }
 static void save_choices();
 static void kit_choose(Ctx *c, int step) {
+    if (verbose) { kit_constants(c); kit_log(c, "before the choice"); }
     S.tool = (S.tool + step + TOOL_KINDS) % TOOL_KINDS;
     say("tools: %s", tool_name[S.tool]);
     save_choices();
