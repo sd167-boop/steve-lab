@@ -41,6 +41,7 @@ opponent = ledge, 6, -8, 80, hang   anchor, dx, dy, percent, what they do: stand
 do = Down tilt them off             a move to make, shown as text at this point of the order
 cell = 0, 0, Block                  a block to place, with an optional label; the order of do/cell lines is the order to play
 target = 90                         a good time in frames, optional
+move = no                           the D-pad may move it by whole cells (src/move.inc); default yes for center, no for ledge; no for platforms
 source = https://...
 ```
 Anchors: `center` = middle of the stage at floor height; `ledge` = the ledge on the side the drill uses (right by default), at floor height. +x always points outward from the middle through that ledge; for `center` it is the way Steve faces. Units are game units (a block is 10).

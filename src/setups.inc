@@ -13,6 +13,7 @@ struct Setup {
     bool foe; int foe_anchor, act; float fx, fy, percent, vx, vy;
     SetupItem item[MAX_ITEMS]; int items, cells;
     int target;
+    int move;                                        // the D-pad moves it (move.inc): 0 by its anchor, 1 yes, 2 no
     char group[16];
 };
 static Setup setups[MAX_DRILLS];                     // (by the drill's number)
@@ -42,6 +43,7 @@ static bool setup_key(int n, const char *key, char *val, int line) {   // false:
         s.item[s.items++] = it;
         s.cells += it.cell;
     } else if (!strcmp(key, "target")) s.target = atoi(val);
+    else if (!strcmp(key, "move")) { s.move = !_stricmp(val, "yes") ? 1 : 2; if (_stricmp(val, "yes") && _stricmp(val, "no")) say("line %d: move = yes or no", line); }
     else if (!strcmp(key, "group")) snprintf(s.group, sizeof s.group, "%s", val);
     else return !strcmp(key, "source");
     return true;
@@ -270,6 +272,7 @@ static void setup_place(Ctx *c, const Setup &s) {
     if (T.hang && KS.cliff_count >= 0) callx(c, f_set_int, steve, 0, (u32)KS.cliff_count);
     setup_foe_put(c, s);
 }
+static void move_layout(Ctx *c, const Setup &s);     // move.inc
 static bool setup_layout(Ctx *c, const Setup &s) {   // the anchors, in the game's units
     if (!find_stage(c)) { note("No floor found here for this setup"); return false; }
     float g = S.grid, mx;
@@ -297,6 +300,7 @@ static bool setup_layout(Ctx *c, const Setup &s) {   // the anchors, in the game
     S.ax = T.gx; S.ay = T.gy;
     T.laid = true;
     say("Steve at %.2f, %.2f; opponent at %.2f, %.2f (%s); cell 0,0 at %.2f, %.2f; +x is %+.0f", T.sx, T.sy, T.fx, T.fy, s.foe ? foe_acts[s.act] : "none", T.gx, T.gy, S.dir);
+    move_layout(c, s);
     return true;
 }
 static bool setup_start(Ctx *c, int n) {             // from start_drill: false for the other kinds
@@ -369,6 +373,7 @@ static void setup_log(Ctx *c, int status) {          // (tests: Steve's statuses
         for (int j = -5; j <= 8; j++) for (int i = -8; i <= 8; i++) if (block_at(c, S.ax + i * S.dir * S.grid, S.ay + j * S.grid)) say("    block in cell %d, %d", i, j);
     last = status;
 }
+#include "move.inc"
 static void setup_frame(Ctx *c, u32 now, u32 down, int status, int situation) {
     const Setup &s = setups[S.drill];
     bool lost = false;
@@ -390,6 +395,7 @@ static void setup_frame(Ctx *c, u32 now, u32 down, int status, int situation) {
         return;
     }
     const u32 keys = 1u << K.attack | 1u << K.special | 1u << K.jump | 1u << K.guard | 1u << K.catch_;
+    if (move_frame(c, s, now, down, status)) return;
     if (T.prep) {                                    // (a button now would be a start that the clock misses)
         swallow_buttons(c); T.stale = now & keys;
         T.prep--;
@@ -405,7 +411,7 @@ static void setup_frame(Ctx *c, u32 now, u32 down, int status, int situation) {
         if (T.prep < 25) { foe_shields = s.foe && s.act == FOE_SHIELD; setup_foe_wait(c, s); }
         return;
     }
-    if (down >> K.appeal_hi & 1 && S.phase != READY) { setup_reset(c); return; }   // (Up taunt: start over)
+    if (down >> K.appeal_hi & 1) { setup_reset(c); swallow_buttons(c); taunt_mute = true; return; }   // (Up taunt: start over)
     const int run = T.run;
     T.run = status == KS.dash || status == KS.run || status == KS.turn_dash ? T.run + 1 : 0;
     if (S.phase == READY) {                          // walking about does not start the clock: a button or leaving the floor does
@@ -649,4 +655,5 @@ static void draw_setup(const State &s, const Drill &d, float u) {
     float ly = y + high - 29 * u;
     if (s.phase == RESULT) text(x + 16 * u, ly - 3 * u, 20 * u, s.good ? GOOD : BAD, s.verdict);
     else text(x + 16 * u, ly, 16 * u, T.foe_away || T.foe_late ? GOLD : DIM, T.foe_away || T.foe_late ? "Wait: the opponent is getting into place" : waiting && T.air && (ticks - T.since) / 150 % 2 ? "Held in the air: the stick or any button lets go and starts the clock." : waiting ? d.hint[0] ? d.hint : "Follow the numbers. The clock starts with your first button." : "Up taunt: start over");
+    text(x + w - 16 * u, ly, 16 * u, DIM, move_hint(s), 2);
 }
