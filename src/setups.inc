@@ -84,6 +84,7 @@ static struct SetupRun {                             // (guarded by the lock, as
     bool air, hang, held, ko, foe_away, foe_late, again, was[MAX_ITEMS];
     int done[MAX_ITEMS], best[MAX_ITEMS], against[MAX_ITEMS];   // the frame each block was placed at (-1: not yet); the best try's; the best before this try
     int placed, wrong;                               // blocks placed; the one placed out of order (-1: none)
+    int again_floor;                                 // how often Steve had to be put on the floor again
     int idle, run, regrab, last;                          // last: the time of the last try (0: none)
     u64 owner; bool laid;                            // the match the stage was measured in; the anchors are known
     u64 began;                                       // the tick the setup was picked at
@@ -167,8 +168,14 @@ static void setup_constants(Ctx *c) {
         KS.cliff0, KS.cliff1, KS.dead, KS.rebirth, KS.standby);
 }
 
+// Clearing the speed leaves a launch going: put back, he slid on into Steve and pushed him away; held at the blast line, he flew over it.
+static void stop_knockback(Ctx *c, u64 boma) {
+    if (!KS.known || KS.e_damage < 0) return;
+    u64 e = callx(c, f_energy, boma, (u32)KS.e_damage);
+    if (e) callx(c, f_energy_speed, e, v2(0, 0));
+}
 static void hold_at(Ctx *c, u64 boma, float x, float y) {
-    callx(c, f_clear_speed, boma);
+    callx(c, f_clear_speed, boma); stop_knockback(c, boma);
     vec[0] = x; vec[1] = y; vec[2] = vec[3] = 0;
     callx(c, f_set_pos, boma, (u64)(uintptr_t)vec);
 }
@@ -379,6 +386,46 @@ static void setup_log(Ctx *c, int status) {          // (tests: Steve's statuses
         for (int j = -5; j <= 8; j++) for (int i = -8; i <= 8; i++) if (block_at(c, S.ax + i * S.dir * S.grid, S.ay + j * S.grid)) say("    block in cell %d, %d", i, j);
     last = status;
 }
+// The menu is open: the start goes on being made and held, or whoever waits in the air falls.
+static void setup_menu(Ctx *c, u32 now, int status, int situation) {
+    const Setup &s = setups[S.drill];
+    if (S.phase != READY || T.prep || foe_gone(status) || !T.laid) { setup_frame(c, 0, 0, status, situation); return; }
+    bool lost = false;
+    if (T.dead[1] > T.dead[0]) {
+        keep_alive(c, steve, &lost);
+        if (s.foe && foe_there() && !foe_gone((int)callx(c, f_status, foe))) keep_alive(c, foe, &lost);
+    }
+    if (T.hang && !foe_hangs(status) && ticks - T.since > 60) { setup_reset(c); return; }   // (the ledge does not hold him for ever)
+    if (T.air) hold_at(c, steve, T.sx, T.sy);
+    setup_foe_wait(c, s);
+    T.stale = now;
+}
+// Where a timing drill starts when Steve is in the air or on the ledge: on the floor, away from its ends.
+static bool floor_spot(Ctx *c, float *x, float *y) {
+    if (!find_stage(c)) return false;
+    float in = std::min(40.f, (T.right - T.left) / 4);
+    *x = std::max(T.left + in, std::min(T.right - in, *x)); *y = T.floor;
+    int st = (int)callx(c, f_status, steve);
+    setup_constants(c);
+    if (foe_hangs(st)) callx(c, f_force_status, steve, (u32)KS.fall, 1);
+    if (callf(c, f_pos_y, steve) < T.floor) hold_at(c, steve, *x < 0 ? T.left - 12 : T.right + 12, T.floor + 20);
+    return true;
+}
+// Timing drills: nobody is KO'd there either (an up smash that kills left the next try without an opponent).
+static void timing_alive(Ctx *c, int status) {
+    static u64 owner;
+    static bool known;
+    if (owner != steve) {                            // (once a match)
+        owner = steve; setup_constants(c);
+        known = (T.owner == steve && T.dead[1] > T.dead[0]) || find_stage(c);
+        T.owner = steve;
+    }
+    static const bool dies = getenv("STEVELAB_KO") != nullptr;
+    if (!known || dies) return;
+    bool held = false;
+    if (drills[S.drill].foe && foe_there() && !foe_gone((int)callx(c, f_status, foe))) keep_alive(c, foe, &held);
+    if (!foe_gone(status)) keep_alive(c, steve, &held);
+}
 #include "move.inc"
 static void setup_frame(Ctx *c, u32 now, u32 down, int status, int situation) {
     const Setup &s = setups[S.drill];
@@ -408,7 +455,8 @@ static void setup_frame(Ctx *c, u32 now, u32 down, int status, int situation) {
         if (T.prep == 30 && !setup_layout(c, s)) { S.drill = -1; return; }
         if (T.prep == 27 || T.prep == 26) go_round(c, steve, status, T.sx, T.sy);
         if (T.prep == 25) setup_place(c, s);
-        if (T.prep == 0) T.since = ticks;
+        if (T.prep == 1 && !T.air && !T.hang && situation != K.ground && T.again_floor < 3) { T.again_floor++; T.prep = 28; return; }   // (picked on the ledge: he fell from it instead)
+        if (T.prep == 0) { T.since = ticks; T.again_floor = 0; }
         if (T.prep == 12) {                          // (again: the first may still carry the speed from before)
             if (!T.air && !T.hang) put(c, steve, T.sx, T.sy, s.anchor == AT_LEDGE && s.in ? -S.dir : S.dir, K.wait);
             if (s.foe && s.act != FOE_HANG) setup_foe_put(c, s);

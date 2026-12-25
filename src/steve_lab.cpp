@@ -353,8 +353,9 @@ static int clear_blocks(Ctx *c, float x0, float y0) {
         }
     return n;
 }
+static void stop_knockback(Ctx *c, u64 boma);
 static void place(Ctx *c, u64 boma, float x, float y, float lr) {
-    callx(c, f_clear_speed, boma);
+    callx(c, f_clear_speed, boma); stop_knockback(c, boma);
     vec[0] = x; vec[1] = y; vec[2] = vec[3] = 0;
     callx(c, f_set_pos, boma, (u64)(uintptr_t)vec);
     call_with_float(c, f_set_lr, boma, lr);
@@ -390,6 +391,10 @@ static void reset_scene(Ctx *c, bool keep = false) {   // keep: the last try sta
 static bool setup_start(Ctx *c, int n);   // setups.inc
 static void setup_frame(Ctx *c, u32 now, u32 down, int status, int situation);
 static void setup_init();
+static void setup_reset(Ctx *c);
+static void setup_menu(Ctx *c, u32 now, int status, int situation);
+static bool floor_spot(Ctx *c, float *x, float *y);
+static void timing_alive(Ctx *c, int status);
 static void setup_foe_log(Ctx *c);
 static void setup_foe_quiet(Ctx *c);
 static void ghost_frame(Ctx *c);
@@ -401,6 +406,7 @@ static void start_drill(Ctx *c, int n) {
     S.tries = S.wins = S.streak = S.best_streak = S.best_time = 0;
     home_x = callf(c, f_pos_x, steve); home_y = callf(c, f_pos_y, steve); home_lr = callf(c, f_lr, steve) < 0 ? -1.f : 1.f;
     S.dir = home_lr;
+    if ((int)callx(c, f_situation, steve) != K.ground && floor_spot(c, &home_x, &home_y)) say("not on the floor: it starts at %.2f, %.2f", home_x, home_y);
     float gx = home_x, gy = home_y;
     grid_middle(c, home_x, home_y + S.grid * 0.5f, &gx, &gy);
     S.ax = gx; S.ay = gy;
@@ -456,6 +462,8 @@ static bool walked(const Drill &d, float x, float y, float lr) {   // (an oppone
     return fabsf(x - home_x) > (d.foe ? 9.f : 0.5f) || fabsf(y - home_y) > 0.5f || lr != home_lr;
 }
 static void start_try(Ctx *c, const Drill &d, float x, float y) {
+    // The opponent breathes: where he is in it moved the up tilt's hit by a frame, and with it the jump. Every try finds him in the same pose.
+    if (d.foe && foe && ticks - foe_seen < 30 && (int)callx(c, f_status, foe) == K.wait) callx(c, f_change_status, foe, (u32)K.wait, 1);
     float lr = callf(c, f_lr, steve) < 0 ? -1.f : 1.f, gx = x, gy = y;
     if (grid_middle(c, x, y + S.grid * 0.5f, &gx, &gy)) {
         // On the line between two cells the game may take either one and the block misses him: he is moved just inside.
@@ -617,7 +625,9 @@ static bool drives_menu(Ctx *c, u32 now, u32 down) {   // true while the menu ha
     bool combo = (now >> K.guard & 1) && (down >> K.appeal_lw & 1);
     if (InterlockedExchange(&key_menu, 0) || combo) { S.menu = !S.menu; repeat = 0;
         if (S.menu) S.cursor = row_of(S.drill);
-        if (S.menu && S.phase == RUNNING && S.drill >= 0 && S.drill < ndrills && !drills[S.drill].blocks) reset_scene(c);   // (the try is off)
+        if (S.menu && S.phase == RUNNING && S.drill >= 0 && S.drill < ndrills) {   // (the try is off)
+            if (drills[S.drill].setup) setup_reset(c); else if (!drills[S.drill].blocks) reset_scene(c);
+        }
         return true;
     }
     if (!S.menu) return false;
@@ -676,7 +686,15 @@ static void steve_frame(Ctx *c) {
         callx(c, f_reset_button, steve); callx(c, f_reset_trigger, steve); callx(c, f_clear_command, steve, 1);
         callx(c, f_change_status, steve, (u32)constant(c, "FIGHTER_STATUS_KIND_ATTACK_HI3", 0), 1);
     }
-    if (drives_menu(c, now, down)) {   // (Steve stands still meanwhile)
+    static u32 menu_held;                            // the press that picked or closed the menu is not a move: it counts again once let go
+    const bool in_menu = drives_menu(c, now, down);
+    if (!in_menu && (menu_held &= now)) {
+        callx(c, f_reset_button, steve); callx(c, f_reset_trigger, steve); callx(c, f_clear_command, steve, 1);
+        now &= ~menu_held; down &= ~menu_held;
+    }
+    if (in_menu) {   // (Steve stands still meanwhile)
+        menu_held = now & (1u << K.attack | 1u << K.special | 1u << K.jump | 1u << K.jump_mini | 1u << K.guard | 1u << K.catch_);
+        if (S.drill >= 0 && S.drill < ndrills && drills[S.drill].setup) setup_menu(c, now, status, situation);
         callx(c, f_reset_button, steve); callx(c, f_reset_trigger, steve); callx(c, f_reset_stick, steve); callx(c, f_clear_command, steve, 1);
     } else if (S.drill >= 0 && S.drill < ndrills && drills[S.drill].setup) setup_frame(c, now, down, status, situation);
     else if (S.drill >= 0 && S.drill < ndrills) {
@@ -688,7 +706,10 @@ static void steve_frame(Ctx *c) {
             if (!--S.locked && verbose) say("ready again");
         }
         if (settle) {
-            if (--settle == 6) place_foe(c);   // (again once the first has taken hold)
+            if (--settle == 6) {               // (again once the first has taken hold: Steve too, or the opponent has pushed him off his spot)
+                if (d.foe && status == K.wait && situation == K.ground) place(c, steve, home_x, home_y, home_lr);
+                place_foe(c);
+            }
             // A reset in the middle of a move can leave a last block, or Steve in the air: once more.
             if (!settle && !d.blocks) { clear_blocks(c, home_x, home_y); if (situation != K.ground && replaced++ < 3) { place(c, steve, home_x, home_y, home_lr); settle = 8; } }
         } else if (S.phase == RESULT) {
@@ -750,6 +771,7 @@ static void steve_frame(Ctx *c) {
             if (d.blocks) blocks_frame(c, d);
         }
     }
+    if (S.drill >= 0 && S.drill < ndrills && !drills[S.drill].setup && !drills[S.drill].blocks) timing_alive(c, status);
     kit_frame(c);
     last_jumps = jumps; last_status = status; last_situation = situation;
     read_camera();
