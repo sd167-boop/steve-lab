@@ -9,6 +9,8 @@ and compares each try with test/regress_expected.txt. See test/REGRESS.md.
   --set VAR=value        another switch for the game or the mod (as often as needed)
   --dll                  play native/steve_lab.dll as it is (default: build src/steve_lab.cpp, away from the copy)
   --write                write each drill's first try as the expected table (nothing had to be reset before it)
+  --wear                 after each try the mod breaks the tools, takes and gives resources and hurts both (STEVELAB_WEAR=1): does the reset mend it all?
+  --slots n              games at a time (default: 2, the most the machine may run for everyone)
   --gap n                more frames between tries, if a change makes the reset take longer
 Ends with 0 when nothing broke, 1 when something did, 2 when the test itself could not run."""
 import argparse, os, re, shutil, subprocess, sys, threading, time
@@ -24,7 +26,9 @@ NEXT = '0:ZR+DOWN/4 20:DOWN/4 20:A/1'          # the menu: open, one down, start
 SETTLE = 110               # frames for a drill to get ready after it is picked
 LONGEST = 80               # game seconds a game may be planned for
 SLOW_MS = 40               # drawing the setup (1920 x 1080) longer than this on average is a problem (7 to 16 now, the slowest on a battery)
-STATE = re.compile(r'state: (steve .*)')
+KIT = re.compile(r'kit at the start of a try: (.*)')
+KIT_PARTS = re.compile(r'tools [^|]*|stock [^|]*|Steve [^|]*|stale [^|]*|items [^|]*')   # (what every try has to start with; not the shield, which grows by itself, the jumps or the table's place)
+WORN = re.compile(r'kit worn: ')
 ERRORS = re.compile(r"the game has no|can't be|no hook|no shield|not understood|is no state|is not used here|more than \d+ (steps|drills)|No floor found|has no blocks|launch:vx|reads as|= anchor", re.I)
 CRASH = re.compile(r'\[crash|unhandled|access violation|exception 0x|fatal|assert', re.I)
 
@@ -137,7 +141,7 @@ def play(g, mod, stamp, args):
 
 def read_log(g):
     """Each drill's tries, in the order they were played: result, state at the start; and what the log complains about."""
-    tries, states, notes, slow, now, blocks, fresh = {}, {}, [], 0, None, [], None
+    tries, states, notes, slow, now, blocks, fresh, worn = {}, {}, [], 0, None, [], None, 0
     for l in open(g['log'], errors='replace'):
         l = l.rstrip()
         if 'steve_lab:' not in l:
@@ -146,8 +150,9 @@ def read_log(g):
         t = l.split('steve_lab:', 1)[1].strip()
         m = re.match(r'(?:drill \d+: (.*), from |setup \d+ at tick \d+: (.*))', t)
         if m: now = m[1] or m[2]; tries.setdefault(now, []); states.setdefault(now, []); blocks, fresh = [], None; continue
-        m = STATE.match(t)
-        if m: fresh = m[1]; continue
+        m = KIT.match(t)
+        if m: fresh = ' | '.join(x.strip() for x in KIT_PARTS.findall(m[1])); continue
+        if WORN.match(t): worn += 1; continue
         m = re.match(r'block (\d+) at frame (\d+)', t)
         if m: blocks.append(m[2]); continue
         m = re.match(r'setup drawn in ([\d.]+) ms on average', t)
@@ -160,7 +165,7 @@ def read_log(g):
             tries[now].append(r); states[now].append(fresh); blocks, fresh = [], None
             continue
         if ERRORS.search(t): notes.append(t[:200])
-    g.update(tries=tries, states=states, slow=slow, notes=list(dict.fromkeys(notes)))
+    g.update(tries=tries, states=states, worn=worn, slow=slow, notes=list(dict.fromkeys(notes)))
 
 
 def main():
@@ -168,8 +173,9 @@ def main():
     p.add_argument('copy', nargs='?', default=os.path.dirname(HERE)); p.add_argument('--only', default='')
     p.add_argument('--resets', choices=('pause', 'instant', 'both'), default='pause'); p.add_argument('--tries', type=int, default=3)
     p.add_argument('--set', action='append', default=[]); p.add_argument('--dll', action='store_true'); p.add_argument('--write', action='store_true')
-    p.add_argument('--gap', type=int, default=0)
+    p.add_argument('--gap', type=int, default=0); p.add_argument('--wear', action='store_true'); p.add_argument('--slots', type=int, choices=(1, 2), default=2)
     args = p.parse_args()
+    if args.wear: args.set.append('STEVELAB_WEAR=1')
     copy, began, stamp = os.path.abspath(args.copy), time.time(), time.strftime('%d%H%M%S')
     clips, (expected, loose) = read_clips(copy), read_expected()
     only = [o.strip().lower() for o in args.only.split(',') if o.strip()]
@@ -194,26 +200,28 @@ def main():
             if g['exit'] != 0 and 'steve_lab: Steve found' not in open(g['log'], errors='replace').read():   # (the port itself, on its way through the menus)
                 print('game %d ended with %s before its fight began (%s): once more' % (g['number'], g['exit'], g['log']), flush=True)
                 play(g, mod, stamp + 'b', args)
-    two = [threading.Thread(target=worker) for _ in range(2)]
-    for t in two: t.start()
-    for t in two: t.join()
+    slots = [threading.Thread(target=worker) for _ in range(args.slots)]
+    for t in slots: t.start()
+    for t in slots: t.join()
 
-    bad, known, stateless, table = len(gone), 0, 0, dict(expected)
+    bad, known, stateless, table, starts = len(gone), 0, 0, dict(expected), {}
     for g in games:
         read_log(g)
         print('\ngame %d (%s): %s' % (g['number'], g['mode'], g['log']))
         if g['exit'] != 0: bad += 1; print('  CRASH    the game ended with %s' % g['exit'])
         for n in g['notes']: bad += 1; print('  ERROR    ' + n)
+        if args.wear and not g['worn']: bad += 1; print('  ERROR    nothing was worn: this copy does not know STEVELAB_WEAR')
         if g['slow'] > SLOW_MS: bad += 1; print('  SLOW     the setup is drawn in %.1f ms on average' % g['slow'])
         for c in g['clips']:
             got, want, states = g['tries'].get(c['name'], []), expected.get(c['name']), g['states'].get(c['name'], [])
             same = len(got) == args.tries and len(set(got)) == 1
             state = [s for s in states if s]
             if not state: stateless += 1
+            for s in state: starts.setdefault(' | '.join(s.split(' | ')[:2]), set()).add(c['name'])
             drift = len(set(state)) > 1 or (state and len(state) != len(states))
             ok = same and got[0] == want and not drift
             if args.write and got: table[c['name']] = got[0]      # (the first try: nothing was there to reset yet)
-            loosely = not ok and c['name'] in loose and got[:1] == [want]
+            loosely = not ok and not drift and c['name'] in loose and got[:1] == [want]
             if loosely: known += 1
             elif not ok: bad += 1
             print('  %-8s %-34s %s' % ('ok' if ok else 'KNOWN' if loosely else 'NEW' if same and want is None else 'BROKEN', c['name'], got[0] if same else '%d of %d tries' % (len(got), args.tries)))
@@ -223,6 +231,9 @@ def main():
                 if loosely: print('           ' + loose[c['name']])
                 if drift: [print('           start of try %d: %s' % (i + 1, s or 'no state line')) for i, s in enumerate(states)]
     if stateless: print('\nno state line for %d of %d: what a reset puts back is not checked there' % (stateless, sum(len(g['clips']) for g in games)))
+    if starts: print('\ntools and resources at the start of a try:')
+    for s, names in starts.items(): print('  %s (%d drills%s)' % (s, len(names), '' if len(names) > 3 else ': ' + ', '.join(sorted(names))))
+    if len(starts) > 1: bad += 1; print('  ERROR    not the same for every drill')
     slow = max(g['slow'] for g in games)
     print('drawing a setup: %s' % ('%.1f ms on average in the slowest game' % slow if slow else 'not measured'))
     if args.write:
