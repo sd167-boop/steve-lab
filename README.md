@@ -15,7 +15,7 @@ A practice menu for Steve in Training mode: a native mod (one DLL and a text fil
 3. Turn on Steve Lab in the mod list and start the game.
 4. In Training as Steve (player 1), press F9 or Shield + Down taunt.
 
-The tutorial clips are attached to the release too.
+The tutorial clips are attached to the v2 release. The setup clips show plain squares where version 3 shows dirt, anvils and TNT; the inputs are the same.
 
 ## What is where
 
