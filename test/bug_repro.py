@@ -1,11 +1,12 @@
 """Ways a player can get a setup into a bad state, played in one hidden game each (see test/REGRESS.md):
-    python test/bug_repro.py [case ...] [--full]      without a case: the list
+    python test/bug_repro.py [case ...] [--full] [--copy=folder]      without a case: the list; --copy: another copy's code and drills
 Prints the mod's log lines of the run. A case: drills of steve_lab.ini in this order, the presses, VAR=value."""
 import os, re, subprocess, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import regress
 MENU, CLOSE, NEXT = '0:ZR+DOWN/4', '0:B/4', regress.NEXT
-clips = {c['name']: c for c in regress.read_clips(os.path.dirname(HERE)) if not c['gone']}
+COPY = os.path.abspath(next((a[7:] for a in sys.argv if a.startswith('--copy=')), os.path.dirname(HERE)))
+clips = {c['name']: c for c in regress.read_clips(COPY) if not c['gone']}
 seq = lambda name: clips[name]['seq']
 WALL, BRAKE, STEPS, STOP, ANVIL, DROP, TNT = 'Fast wall of three', 'Landing brake', 'Two steps back', 'Stop block', 'Anvil perch over a TNT roll trap', 'Ledge drop block', 'Ledge TNT with a wall behind it'
 CASES = {
@@ -32,10 +33,10 @@ CASES = {
 
 
 def main():
-    full = '--full' in sys.argv; names = [a for a in sys.argv[1:] if a != '--full']
+    full = '--full' in sys.argv; names = [a for a in sys.argv[1:] if not a.startswith('--')]
     if not names: print(__doc__); [print('  ' + n) for n in CASES]; return
     built = os.path.join(regress.WORK, 'br%s_build' % time.strftime('%d%H%M%S')); os.makedirs(built)
-    subprocess.run([sys.executable, regress.GAME + r'\ssbu-recomp\fighter_sdk\tools\build_mod.py', os.path.dirname(HERE).replace('\\', '/') + '/src/steve_lab.cpp', built.replace('\\', '/')], check=True, stdout=subprocess.DEVNULL)
+    subprocess.run([sys.executable, regress.GAME + r'\ssbu-recomp\fighter_sdk\tools\build_mod.py', COPY.replace('\\', '/') + '/src/steve_lab.cpp', built.replace('\\', '/')], check=True, stdout=subprocess.DEVNULL)
     class A: set = []
     for n in names:
         drills, s, env = CASES[n]; env = dict(env)
