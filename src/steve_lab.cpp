@@ -687,13 +687,17 @@ static void steve_frame(Ctx *c) {
         callx(c, f_change_status, steve, (u32)constant(c, "FIGHTER_STATUS_KIND_ATTACK_HI3", 0), 1);
     }
     static u32 menu_held;                            // the press that picked or closed the menu is not a move: it counts again once let go
+    static int menu_tail;                            // (the game keeps a tap for some frames, and would swing when Steve has landed)
+    const u32 buttons = 1u << K.attack | 1u << K.special | 1u << K.jump | 1u << K.jump_mini | 1u << K.guard | 1u << K.catch_;
     const bool in_menu = drives_menu(c, now, down);
-    if (!in_menu && (menu_held &= now)) {
+    menu_held &= now;
+    if (!in_menu && menu_tail) { menu_tail--; menu_held |= now & buttons; }
+    if (!in_menu && (menu_held || menu_tail)) {
         callx(c, f_reset_button, steve); callx(c, f_reset_trigger, steve); callx(c, f_clear_command, steve, 1);
         now &= ~menu_held; down &= ~menu_held;
     }
     if (in_menu) {   // (Steve stands still meanwhile)
-        menu_held = now & (1u << K.attack | 1u << K.special | 1u << K.jump | 1u << K.jump_mini | 1u << K.guard | 1u << K.catch_);
+        menu_held = now & buttons; menu_tail = 12;
         if (S.drill >= 0 && S.drill < ndrills && drills[S.drill].setup) setup_menu(c, now, status, situation);
         callx(c, f_reset_button, steve); callx(c, f_reset_trigger, steve); callx(c, f_reset_stick, steve); callx(c, f_clear_command, steve, 1);
     } else if (S.drill >= 0 && S.drill < ndrills && drills[S.drill].setup) setup_frame(c, now, down, status, situation);
