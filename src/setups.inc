@@ -460,8 +460,8 @@ static void setup_init() {
 }
 // Is the real thing there? An anvil, TNT, minecart or table of Steve's within a block of its ghost (shown, not graded).
 static bool ghost_there[MAX_ITEMS], ghost_done[MAX_ITEMS];   // now; at some time in this try
-static Fn f_article_num = {LB("27ArticleModule__get_num_impl") "i"}, f_article = {LB("39ArticleModule__get_article_from_no_impl") "ii"},
-          f_article_id = {"_ZN3app8lua_bind34Article__get_battle_object_id_implEPNS_7ArticleE"}, f_accessor = {"_ZN3app16sv_battle_object15module_accessorEj"};
+static Fn f_article_num = {LB("27ArticleModule__get_num_impl") "i"}, f_ghost_article = {LB("39ArticleModule__get_article_from_no_impl") "ii"},
+          f_ghost_article_id = {"_ZN3app8lua_bind34Article__get_battle_object_id_implEPNS_7ArticleE"}, f_ghost_accessor = {"_ZN3app16sv_battle_object15module_accessorEj"};
 static void ghost_frame(Ctx *c) {
     static int kinds[G_KINDS] = {-2};
     if (kinds[0] == -2) {
@@ -474,9 +474,9 @@ static void ghost_frame(Ctx *c) {
     for (int i = 0; i < s.items; i++) {
         const int kind = s.item[i].ghost ? kinds[s.item[i].kind] : -1;
         for (int k = 0, n = kind < 0 ? 0 : std::min(4, (int)callx(c, f_article_num, steve, (u32)kind)); k < n; k++) {
-            u64 a = callx(c, f_article, steve, (u32)kind, k);
-            u32 id = a ? (u32)callx(c, f_article_id, a) : ~0u;
-            u64 b = id >> 28 == 1 && callx(c, f_active, id) & 1 ? callx(c, f_accessor, id) : 0;
+            u64 a = callx(c, f_ghost_article, steve, (u32)kind, k);
+            u32 id = a ? (u32)callx(c, f_ghost_article_id, a) : ~0u;
+            u64 b = id >> 28 == 1 && callx(c, f_active, id) & 1 ? callx(c, f_ghost_accessor, id) : 0;
             if (!b) continue;
             const float x = callf(c, f_pos_x, b) + (s.item[i].kind == G_TNT ? 7.8f * callf(c, f_lr, b) : 0);   // (a TNT's own point is at its side)
             if (fabsf(x - item_x(s.item[i])) < S.grid * 0.7f && fabsf(callf(c, f_pos_y, b) - item_y(s.item[i])) < S.grid * 0.5f) ghost_there[i] = ghost_done[i] = true;
