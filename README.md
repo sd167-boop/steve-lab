@@ -2,6 +2,8 @@
 
 A practice menu for Steve in Training mode: a native mod (one DLL and a text file of drills) for [OpenSmash-Ultimate](https://github.com/OpenSmash-Ultimate/OpenSmash-Ultimate), the PC port of Smash Ultimate 13.0.5.
 
+![The timing bar after a perfect NIL 2](timing-bar.png)
+
 - **13 timing drills** (NIL 1 to 4, routes, combos) with a frame-by-frame timing bar. Short hop and full hop are told apart.
 - **18 block setups** with a clock. What goes where is shown see-through and outlined, as the thing it is: dirt, anvil, TNT, minecart. Seven of them need Battlefield.
 - **Full reset** before every try: tools, resources, both fighters' percents and shields, stale moves, leftover blocks and items, the crafting table. Two reset modes: Pause and Instant.
