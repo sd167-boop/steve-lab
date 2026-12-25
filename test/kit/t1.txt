@@ -1,0 +1,15 @@
+wood, 110, 16 X 10; 34 Y+B 3; 46 SUP+A 4
+wood, 85, 16 X 2; 34 B 3; 46 SUP+A 4
+wood, 50, 33 SUP+A 4
+stone, 110, 16 X 10; 34 Y+B 3; 46 SUP+A 4
+stone, 85, 16 X 2; 34 B 3; 46 SUP+A 4
+stone, 50, 33 SUP+A 4
+iron, 110, 16 X 10; 34 Y+B 3; 46 SUP+A 4
+iron, 85, 16 X 2; 34 B 3; 46 SUP+A 4
+iron, 50, 33 SUP+A 4
+gold, 110, 16 X 10; 34 Y+B 3; 46 SUP+A 4
+gold, 85, 16 X 2; 34 B 3; 46 SUP+A 4
+gold, 50, 33 SUP+A 4
+diamond, 110, 16 X 10; 34 Y+B 3; 46 SUP+A 4
+diamond, 85, 16 X 2; 34 B 3; 46 SUP+A 4
+diamond, 50, 33 SUP+A 4
