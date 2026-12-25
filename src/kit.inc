@@ -170,6 +170,10 @@ static void kit_reset(Ctx *c) {
 }
 static void kit_frame(Ctx *c) {
     static int was = READY;
+    if (S.drill < 0 && ticks == 60 && S.tool) {      // (Free play: the choice of an earlier session, once a match)
+        kit_constants(c); kit_tools(c); callx(c, f_tool_drop, steve);
+        if (verbose) kit_log(c, "for Free play");
+    }
     if (S.drill < 0 || S.drill >= ndrills) { was = READY; kit_wait = 0; KT.drill = -1; return; }
     kit_constants(c);
     if (KT.drill != S.drill) { KT = {}; KT.drill = S.drill; KT.had = table_at(c, &KT.x, &KT.y) != 0; }
