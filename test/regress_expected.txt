@@ -9,8 +9,8 @@ Full hop up air > NIL 3 | GOOD steps at 0 6 21 25, off 4, landed 32
 Up air > up air > NIL 4 | GOOD steps at 0 6 21 24 43, off 4, landed 50
 Full hop fair > fast NIL | GOOD steps at 0 5 38 42, off 4, landed 49
 Turnaround block cancel | GOOD steps at 0 12 14, off 4, landed -1
-Up tilt > NIL 1 > up smash | GOOD steps at 0 16 32 41, off 24, landed 39 | where the last try left the opponent moves the up tilt's hit by a frame, and with it the takeoff (20 to 24)
-Up tilt > NIL 2 > up smash | GOOD steps at 0 16 31 31 41, off 24, landed 38 | where the last try left the opponent moves the up tilt's hit by a frame, and with it the takeoff (20 to 24)
+Up tilt > NIL 1 > up smash | GOOD steps at 0 16 32 41, off 24, landed 39 | the up tilt can connect a frame later (cause not known), and Steve then leaves the ground at 21, not 24
+Up tilt > NIL 2 > up smash | GOOD steps at 0 16 31 31 41, off 24, landed 38 | the last try's up smash KOs the opponent: the next try finds nobody to hit (bug: place_foe does not wait for the rebirth)
 Up tilt > up smash | GOOD steps at 0 32, off -1, landed -1
 Down throw > dash > jab | GOOD steps at 0 21 68, off -1, landed -1
 Landing brake | GOOD blocks at 16 64
@@ -19,8 +19,8 @@ Gapped wall | GOOD blocks at 15 41
 Roofed wall | GOOD blocks at 11 25 36 53
 Ledge drop block | GOOD blocks at 36
 Two steps back | GOOD blocks at 9 46
-Anvil perch over a TNT roll trap | GOOD blocks at 104 | a reset leaves Steve's TNT on the stage: it goes off under him
-Ledge TNT with a wall behind it | GOOD blocks at 112 126 137 | a reset leaves Steve's TNT on the stage: it goes off under him
+Anvil perch over a TNT roll trap | GOOD blocks at 104
+Ledge TNT with a wall behind it | GOOD blocks at 112 126 137
 Stop block | GOOD blocks at 28
 Edgeguard platform | GOOD blocks at 21
 Two-wide edgeguard platform | GOOD blocks at 21 43
