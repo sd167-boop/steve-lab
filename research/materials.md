@@ -35,7 +35,7 @@ Each number is the lowest or highest percent tried that was true, not the exact 
 | Axe, pickaxe, shovel, full durability | 70 | 85 | 95 | 70 | 95 |
 
 - More damage throws Mario higher, so the range of a harder material begins and ends lower.
-- **Timings are not quite the same.** Gold hits 1 to 2 frames sooner. After an up tilt that hit, the earliest full or short hop leaves the ground about 1 frame sooner with gold and 1 frame later with iron and diamond than with wood and stone. The drills count the block from the takeoff, so their windows still fit.
+- **Timings are not quite the same.** Gold hits 1 to 2 frames sooner. After an up tilt that hit, a jump pressed 16 frames after its start leaves the ground about 1 frame sooner with gold and 1 frame later with iron and diamond than with wood and stone. The drills count the block from the takeoff, so their windows still fit.
 - The up smash's damage was the same with all five.
 
 ## Not measured
