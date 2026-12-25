@@ -1,6 +1,0 @@
-title = Down throw > dash > jab
-subtitle = Hold the dash as the throw ends, let go, jab. True at 0% only.
-at 0 = Grab
-at 20 = Down throw
-at 54 = Hold the dash
-at 68 = Jab

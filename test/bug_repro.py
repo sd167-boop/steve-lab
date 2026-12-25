@@ -11,7 +11,7 @@ seq = lambda name: clips[name]['seq']
 WALL, BRAKE, STEPS, STOP, ANVIL, DROP, TNT = 'Fast wall of three', 'Landing brake', 'Two steps back', 'Stop block', 'Anvil perch over a TNT roll trap', 'Ledge drop block', 'Ledge TNT with a wall behind it'
 CASES = {
     # the menu opened after the first block of a wall, closed again; then the wall as it should be played
-    'menu-mid-try': ([WALL], '0:X/5 0:B/4 20 %s 40 %s 60 %s 300 0:UP/4 120 %s 300' % (MENU, CLOSE, seq(WALL), seq(WALL)), {}),
+    'menu-mid-try': ([WALL], '0:X/5 0:B/4 20 %s 40 %s 60 %s 300 0:ZR+UP/4 120 %s 300' % (MENU, CLOSE, seq(WALL), seq(WALL)), {}),
     # the menu left open for 3 s while the setup holds Steve in the air (then over the pit) and the opponent too
     'menu-in-air': ([BRAKE, STEPS, STOP], '%s 180 %s 200 %s 110 %s 180 %s 300 %s 110 %s 180 %s 300' % (MENU, CLOSE, NEXT, MENU, CLOSE, NEXT, MENU, CLOSE), {}),
     # a timing drill picked while a setup holds Steve over the pit, on the ledge, in the air
@@ -41,7 +41,7 @@ def main():
     for n in names:
         drills, s, env = CASES[n]; env = dict(env)
         s = '%d %s' % (regress.LEAD, ' '.join(s.split()))
-        g = dict(number=0, mode=env.pop('MODE', 'pause'), sets=env, clips=[clips[d] for d in drills], seq=s, frames=regress.length(s) + 30)
+        g = dict(number=0, mode=env.pop('MODE', 'instant'), sets=env, clips=[clips[d] for d in drills], seq=s, frames=regress.length(s) + 30)
         regress.play(g, os.path.join(built, 'steve_lab.dll'), '_%s_%s' % (n, time.strftime('%H%M%S')), A)
         print('=== %s: exit %s, %s' % (n, g['exit'], g['log']))
         for l in open(g['log'], errors='replace'):

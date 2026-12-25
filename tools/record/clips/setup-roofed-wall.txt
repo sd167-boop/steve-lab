@@ -1,8 +1,0 @@
-title = Roofed wall
-subtitle = A wall of three with one block over Steve.
-label X = Jump
-label Y = Jump
-label B = Block
-label SLEFT = Left
-label SRIGHT = Right
-spot = left

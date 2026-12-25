@@ -1,9 +1,0 @@
-title = Ledge drop block
-subtitle = Drop, down air, jump off the anvil, block, back to the ledge.
-label X = Jump
-label Y = Jump
-label B = Block
-label SLEFT = Left
-label SRIGHT = Right
-spot = left
-fit = 1

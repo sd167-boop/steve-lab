@@ -90,6 +90,7 @@ static bool move_frame(Ctx *c, const Setup &s, u32 now, u32 down, int status) { 
         move_put(c, s, status);
         return true;
     }
+    if ((down & (left | right)) && now >> K.guard & 1) { note("A setup has its own exact start: no save states here"); taunt_mute = true; swallow_buttons(c); return true; }
     const bool fresh = down & (left | right);
     if (fresh) { taunt_mute = true; M.way = down & right ? 1 : -1; M.told = false; }
     else if (!M.way || !(now & (M.way > 0 ? right : left)) || M.seen + 1 != ticks || (now & keys)) { M.way = 0; return false; }

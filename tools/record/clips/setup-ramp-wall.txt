@@ -1,8 +1,0 @@
-title = Ramp wall
-subtitle = Low block further out, high block under the platform edge.
-label X = Jump
-label Y = Jump
-label B = Block
-label SLEFT = Left
-label SRIGHT = Right
-spot = right

@@ -1,6 +1,0 @@
-title = NIL 2
-subtitle = Full hop, then double jump and block together: 2 blocks up.
-at 0 = Full hop, hold jump 5 frames
-at 9 = Jump + Block together
-bar = right
-at 16 = Landed at once, 2 blocks up

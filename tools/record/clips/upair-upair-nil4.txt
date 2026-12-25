@@ -1,7 +1,0 @@
-title = Up air > up air > NIL 4
-subtitle = Full hop up air, double jump up air, block near the top.
-at 0 = Full hop, hold jump 5 frames
-at 6 = Up air
-at 21 = Double jump
-at 24 = Second up air
-at 43 = Block

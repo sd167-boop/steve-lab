@@ -1,8 +1,0 @@
-title = Quick and dirty wall
-subtitle = One block low, one level with the platform. Covers high and low, with a gap.
-label X = Jump
-label Y = Jump
-label B = Block
-label SLEFT = Left
-label SRIGHT = Right
-spot = right

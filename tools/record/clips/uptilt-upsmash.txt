@@ -1,5 +1,0 @@
-title = Up tilt > up smash
-subtitle = Let the up tilt finish, then up smash.
-first = 3
-at 0 = Up tilt
-at 33 = Up smash

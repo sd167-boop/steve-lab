@@ -3,10 +3,10 @@
     /c/Games/OpenSmash/deps/python/python.exe test/regress.py [folder of a copy]
 
 Builds the copy's `src/steve_lab.cpp` (into the output folder, the copy is not touched), then plays the known-good presses of all
-31 drills and setups (`tools/record/clips`) in hidden games, three tries in a row each (nine games, about 7 minutes on mains power with both slots free, 11 with `--slots 1`; the queue comes on top, and on battery a game takes three times as long), and compares every try with
+32 drills and setups (`test/clips`) in hidden games, three tries in a row each (seven games, about 4 minutes on mains power with both slots free, 11 with `--slots 1`; the queue comes on top, and on battery a game takes three times as long), and compares every try with
 `test/regress_expected.txt`. The last line is `ALL GOOD` or `n PROBLEMS`; the exit code is 0, 1 (something broke) or 2 (it could not run).
 
-Options: `--only name,name` (part of a name will do), `--resets pause|instant|both` (default `pause`), `--tries n`,
+Options: `--only name,name` (part of a name will do), `--resets free|instant|both` (default `instant`; in Free play Shield + Up taunt puts every try back), `--tries n`,
 `--set VAR=value` (repeatable), `--dll` (the copy's own `native/steve_lab.dll` instead of a build), `--gap n` (more frames between tries,
 if a change makes the reset take longer), `--slots 1|2` (games at a time, default 2), `--write` (the first try of each drill becomes the expected table).
 `--wear` is the hard proof of the reset: after each try the mod itself breaks all tools, takes and gives resources, hurts both fighters and now and then takes the

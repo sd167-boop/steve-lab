@@ -1,5 +1,5 @@
 """Hidden, muted test match of Steve Lab: run.py <tag> <drill number> <fight sequence file> <fight seconds> [VAR=value ...]"""
-import os, shutil, subprocess, sys, time
+import os, re, shutil, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import labslot
 HERE = os.path.dirname(os.path.abspath(__file__)); LAB = os.path.dirname(HERE); GAME = r'C:\Games\OpenSmash'
@@ -13,6 +13,7 @@ env.update(SSBU_DEBUG_MATCH='p1=pickel,p2=mario,p2=human,stage=end,stock=9,items
            SSBU_SKIP_MOVIES='1', SSBU_VOLUME='0', SSBU_HEADLESS='1', SSBU_DETERMINISTIC='1', SSBU_FIXED_SEED='1', SSBU_DATA_ROOT=out + r'\data',
            SSBU_DEBUG_END=secs + 's', SSBU_SPEED='0', SSBU_MODS=out + r'\mod', STEVELAB_ANYMODE='1', STEVELAB_DRILL=drill, STEVELAB_VERBOSE='1')
 env.update(a.split('=', 1) for a in sys.argv[5:])
+env['SSBU_SEQ'] = env['SSBU_SEQ'].replace('lua2cpp_mario', 'lua2cpp_' + re.search(r'p2=(\w+)', env['SSBU_DEBUG_MATCH'])[1])   # (the menus wait for the opponent's code)
 t = time.time()
 with open(out + r'\game.log', 'w') as f:
     code = labslot.launch([GAME + r'\build\ssbu.exe', labslot.DUMP, '--status', '30'], GAME, env, f, 420)

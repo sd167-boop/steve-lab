@@ -11,3 +11,5 @@ uptilt-nil1-upsmash | Up tilt > NIL 1 > up smash | uptilt-nil1-upsmash.seq
 uptilt-nil2-upsmash | Up tilt > NIL 2 > up smash | uptilt-nil2-upsmash.seq
 uptilt-upsmash | Up tilt > up smash | uptilt-upsmash.seq
 downthrow-dash-jab | Down throw > dash > jab | downthrow-dash-jab.seq
+ground-elytra | Ground elytra | ground-elytra.seq
+elytra-height | Higher up special (stick down) | elytra-height.seq

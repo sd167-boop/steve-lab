@@ -1,9 +1,0 @@
-title = Edgeguard platform
-subtitle = Dash off, land on a block just out and below, hop back.
-label X = Jump
-label Y = Jump
-label B = Block
-label SLEFT = Left
-label SRIGHT = Right
-spot = left
-fit = 1

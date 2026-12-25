@@ -1,8 +1,0 @@
-title = Small wall
-subtitle = Two blocks up to the platform's inner edge, then mine behind them.
-label X = Jump
-label Y = Jump
-label B = Block
-label SLEFT = Left
-label SRIGHT = Right
-spot = right

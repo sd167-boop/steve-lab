@@ -1,8 +1,0 @@
-title = Gapped wall
-subtitle = The wall of three without its middle block.
-label X = Jump
-label Y = Jump
-label B = Block
-label SLEFT = Left
-label SRIGHT = Right
-spot = left

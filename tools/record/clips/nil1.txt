@@ -1,6 +1,0 @@
-title = NIL 1
-subtitle = Short hop, then a block at the top: 1 block up.
-at 0 = Short hop, hold jump 2 frames only
-at 15 = Block
-bar = right
-at 22 = Landed at once, 1 block up

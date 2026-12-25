@@ -1,9 +1,0 @@
-title = Two-wide edgeguard platform
-subtitle = The same platform walked one block further out.
-label X = Jump
-label Y = Jump
-label B = Block
-label SLEFT = Left
-label SRIGHT = Right
-spot = left
-fit = 1

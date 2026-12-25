@@ -15,5 +15,4 @@ setup-ramp-wall | Ramp wall | setup-ramp-wall.seq | --allow-miss --set SSBU_DEBU
 setup-quick-and-dirty-wall | Quick and dirty wall | setup-quick-and-dirty-wall.seq | --allow-miss --set SSBU_DEBUG_MATCH=p1=pickel,p2=mario,p2=human,stage=battlefield,stock=9,items=off,hazards=off,tag1=0,tag2=0
 setup-half-arch | Half arch | setup-half-arch.seq | --allow-miss --set SSBU_DEBUG_MATCH=p1=pickel,p2=mario,p2=human,stage=battlefield,stock=9,items=off,hazards=off,tag1=0,tag2=0
 setup-big-wall | Big wall | setup-big-wall.seq | --allow-miss --set SSBU_DEBUG_MATCH=p1=pickel,p2=mario,p2=human,stage=battlefield,stock=9,items=off,hazards=off,tag1=0,tag2=0
-setup-bridge-and-minecart | Bridge and minecart | setup-bridge-and-minecart.seq | --allow-miss --set SSBU_DEBUG_MATCH=p1=pickel,p2=mario,p2=human,stage=battlefield,stock=9,items=off,hazards=off,tag1=0,tag2=0
-setup-block-under-the-top-platform | Block under the top platform | setup-block-under-the-top-platform.seq | --allow-miss --set SSBU_DEBUG_MATCH=p1=pickel,p2=mario,p2=human,stage=battlefield,stock=9,items=off,hazards=off,tag1=0,tag2=0
+setup-platform-tnt | Platform TNT and up tilt | setup-platform-tnt.seq | --allow-miss --set SSBU_DEBUG_MATCH=p1=pickel,p2=mario,p2=human,stage=battlefield,stock=9,items=off,hazards=off,tag1=0,tag2=0

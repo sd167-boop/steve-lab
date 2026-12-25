@@ -1,8 +1,0 @@
-title = Ledge TNT with a wall behind it
-subtitle = TNT on the edge, then wait behind a wall of three.
-label X = Jump
-label Y = Jump
-label B = Special
-label SLEFT = Left
-label SRIGHT = Right
-spot = left

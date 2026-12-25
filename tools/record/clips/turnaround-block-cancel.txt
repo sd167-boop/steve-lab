@@ -1,6 +1,0 @@
-title = Turnaround block cancel
-subtitle = Flick back, special, then an aerial before the block appears.
-at 0 = Full hop
-at 9 = Flick the stick back, let go
-at 12 = Special: Steve turns
-at 14 = Aerial: no block comes out

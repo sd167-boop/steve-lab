@@ -5,15 +5,15 @@
 
 enum { MAX_ITEMS = 24 };
 enum { AT_CENTER, AT_LEDGE };
-enum { FOE_STAND, FOE_HANG, FOE_FALL, FOE_LAUNCH, FOE_SHIELD };
-static const char *const foe_acts[] = {"stand", "hang", "fall", "launch", "shield"};
-struct SetupItem { bool cell, ghost; int x, y; char text[48]; int kind; float gx, gy; bool from_start; };   // a real block to place, a thing only shown, or a move. kind: G_*; gx, gy: in cells, a cell's too; from_start: gx counts from where Steve starts
+enum { FOE_STAND, FOE_HANG, FOE_FALL, FOE_LAUNCH, FOE_SHIELD, FOE_RECOVER, FOE_ACTS };   // (recover: held off the stage for a while after the clock starts, then he has to come back)
+static const char *const foe_acts[FOE_ACTS] = {"stand", "hang", "fall", "launch", "shield", "recover"};
+struct SetupItem { bool cell, ghost, blast; int x, y; char text[48]; int kind; float gx, gy; bool from_start; };   // a real block to place, a thing only shown, or a move. kind: G_*; gx, gy: in cells, a cell's too; blast: no block, but Steve's TNT set off (counts as a cell); from_start: gx counts from where Steve starts
 static bool drawn(const SetupItem &i) { return i.cell || i.ghost; }
 struct Setup {
     int anchor; float x, y; bool in;                 // where Steve starts
     bool foe; int foe_anchor, act; float fx, fy, percent, vx, vy;
     SetupItem item[MAX_ITEMS]; int items, cells;
-    int target;
+    int target, release;                             // release: the frame a recovering opponent is let go at (0: 40 before the target)
     int move;                                        // the D-pad moves it (move.inc): 0 by its anchor, 1 yes, 2 no
     char group[16];
 };
@@ -33,15 +33,18 @@ static bool setup_key(int n, const char *key, char *val, int line) {   // false:
         s.foe = true;
         s.foe_anchor = !_stricmp(trim(a), "ledge") ? AT_LEDGE : AT_CENTER;
         s.act = -1;
-        for (int i = 0; i < 5; i++) if (!_strnicmp(trim(b), foe_acts[i], strlen(foe_acts[i]))) s.act = i;
+        for (int i = 0; i < FOE_ACTS; i++) if (!_strnicmp(trim(b), foe_acts[i], strlen(foe_acts[i]))) s.act = i;
         if (s.act < 0) { if (*b) say("line %d: %s is no state for an opponent: stand taken", line, b); s.act = FOE_STAND; }
         if (s.act == FOE_LAUNCH && sscanf(b, "%*[^:]:%f:%f", &s.vx, &s.vy) != 2) say("line %d: launch:vx:vy", line);
-    } else if (!strcmp(key, "do") || !strcmp(key, "cell") || !strcmp(key, "ghost")) {
+    } else if (!strcmp(key, "do") || !strcmp(key, "cell") || !strcmp(key, "ghost") || !strcmp(key, "blast")) {
         if (s.items == MAX_ITEMS) { say("line %d: more than %d steps", line, MAX_ITEMS); return true; }
         SetupItem it = {};
         it.cell = *key == 'c';
         it.ghost = *key == 'g';
-        if (it.cell) {                               // (a last word that names a thing is its picture: dirt when there is none)
+        if (*key == 'b') {                           // blast = x, y, label: from where Steve starts, as "start x" of a ghost
+            it.cell = it.blast = it.from_start = true; it.kind = G_TNT; it.x = 999 + s.items;
+            if (sscanf(val, "%f , %f , %47[^\n]", &it.gx, &it.gy, it.text) < 3) { say("line %d: blast = x, y, label", line); return true; }
+        } else if (it.cell) {                        // (a last word that names a thing is its picture: dirt when there is none)
             if (sscanf(val, "%d , %d , %47[^\n]", &it.x, &it.y, it.text) < 2) { say("line %d: a cell is x, y, label, picture", line); return true; }
             it.gx = (float)it.x; it.gy = (float)it.y;
             char *last = strrchr(it.text, ',');
@@ -57,6 +60,7 @@ static bool setup_key(int n, const char *key, char *val, int line) {   // false:
         s.item[s.items++] = it;
         s.cells += it.cell;
     } else if (!strcmp(key, "target")) s.target = atoi(val);
+    else if (!strcmp(key, "release")) s.release = atoi(val);
     else if (!strcmp(key, "move")) { s.move = !_stricmp(val, "yes") ? 1 : 2; if (_stricmp(val, "yes") && _stricmp(val, "no")) say("line %d: move = yes or no", line); }
     else if (!strcmp(key, "group")) snprintf(s.group, sizeof s.group, "%s", val);
     else return !strcmp(key, "source");
@@ -84,6 +88,7 @@ static struct SetupRun {                             // (guarded by the lock, as
     bool air, hang, held, ko, foe_away, foe_late, again, was[MAX_ITEMS];
     int done[MAX_ITEMS], best[MAX_ITEMS], against[MAX_ITEMS];   // the frame each block was placed at (-1: not yet); the best try's; the best before this try
     int placed, wrong;                               // blocks placed; the one placed out of order (-1: none)
+    bool tnt, blast;                                 // his TNT stands; it was set off
     int again_floor;                                 // how often Steve had to be put on the floor again
     int idle, run, regrab, last;                          // last: the time of the last try (0: none)
     u64 owner; bool laid;                            // the match the stage was measured in; the anchors are known
@@ -190,6 +195,8 @@ static void put(Ctx *c, u64 boma, float x, float y, float lr, int status) {
     callx(c, f_force_status, boma, (u32)status, 1);
     hold_at(c, boma, x, y);
 }
+static int fall_status() { return KS.fall; }
+static float stun_left(Ctx *c, u64 boma) { return KS.reaction < 0 ? 0 : callf(c, f_kit_float, boma, (u32)KS.reaction); }   // his hitstun, in frames
 static bool foe_there() { return foe && ticks - foe_seen < 30; }
 static bool foe_gone(int st) { return st == KS.dead || st == KS.rebirth || st == KS.standby; }
 static bool foe_hangs(int st) { return st >= KS.cliff0 && st <= KS.cliff1; }
@@ -216,20 +223,25 @@ static void setup_foe_put(Ctx *c, const Setup &s) {
     T.again = go_round(c, foe, st, T.fx, T.fy);
     if (T.again) return;
     if (T.foe_away) return;                          // (it comes back by itself; tried again every frame)
-    bool air = s.act == FOE_HANG || s.act == FOE_FALL || s.act == FOE_LAUNCH;
+    bool air = s.act == FOE_HANG || s.act == FOE_FALL || s.act == FOE_LAUNCH || s.act == FOE_RECOVER;
     put(c, foe, T.fx, T.fy, s.act == FOE_HANG ? (T.fx > 0 ? -1.f : 1.f) : T.fx > T.sx ? -1.f : 1.f, air ? KS.fall : K.wait);
     if (KS.cliff_count >= 0) callx(c, f_set_int, foe, 0, (u32)KS.cliff_count);   // (the ledge can only be taken so often without landing)
     if (KS.shield >= 0) call_with_float(c, f_set_float, foe, 50, (u32)KS.shield);
+    if (air && K.jump_count >= 0) callx(c, f_set_int, foe, 1, (u32)K.jump_count);   // (his double jump is still there)
     kit_foe_percent(c);
     T.regrab = 40;
 }
+static int foe_release(const Setup &s) { return s.act != FOE_RECOVER ? 0 : s.release ? s.release : std::max(20, s.target - 40); }
+static bool foe_held(const Setup &s) { return s.foe && S.phase == RUNNING && S.frame < foe_release(s); }
 static void setup_foe_wait(Ctx *c, const Setup &s) { // keeps the opponent as the setup wants it until the clock starts
     if (!s.foe || !foe_there()) return;
     int st = (int)callx(c, f_status, foe);
     if (T.foe_away || T.again || foe_gone(st)) { setup_foe_put(c, s); return; }
     float x = callf(c, f_pos_x, foe), y = callf(c, f_pos_y, foe);
     if (T.regrab) T.regrab--;
-    if (s.act == FOE_FALL || s.act == FOE_LAUNCH) hold_at(c, foe, T.fx, T.fy);
+    if (s.act == FOE_FALL || s.act == FOE_LAUNCH || s.act == FOE_RECOVER) {
+        if (st != KS.fall && !T.regrab) setup_foe_put(c, s); else hold_at(c, foe, T.fx, T.fy);
+    }
     else if (s.act == FOE_HANG) { if (!foe_hangs(st) && !T.regrab) setup_foe_put(c, s); }
     else if (!T.regrab && (fabsf(x - T.fx) > 4 || fabsf(y - T.fy) > 4)) setup_foe_put(c, s);
     else if (s.act == FOE_SHIELD) {
@@ -238,7 +250,7 @@ static void setup_foe_wait(Ctx *c, const Setup &s) { // keeps the opponent as th
     }
 }
 static bool foe_set(Ctx *c, const Setup &s) {        // is it standing, shielding or hanging as it should?
-    if (!s.foe || !foe_there() || s.act == FOE_FALL || s.act == FOE_LAUNCH) return true;
+    if (!s.foe || !foe_there() || s.act == FOE_FALL || s.act == FOE_LAUNCH || s.act == FOE_RECOVER) return true;
     int st = (int)callx(c, f_status, foe);
     return s.act == FOE_HANG ? foe_hangs(st) : s.act == FOE_SHIELD ? st == KS.guard || st == KS.guard_on : st == K.wait;
 }
@@ -265,15 +277,15 @@ static void keep_alive(Ctx *c, u64 boma, bool *out) {   // stops a fighter short
 // How long a result stays before the reset, in frames (0: at once). A move after the last block gets the time to be made.
 static int setup_hold(const Setup &s, bool good) {
     if (quick) return 1;
-    if (S.reset_mode == RESET_INSTANT) return good ? 45 : 6;   // (just long enough to read what happened)
-    return !good ? 100 : s.items && !s.item[s.items - 1].cell ? 170 : 120;
+    if (s.items && s.item[s.items - 1].blast && good) return 70;   // (long enough to see it go up)
+    return good ? 45 : 6;                            // (just long enough to read what happened; Free play waits for Shield + Up taunt)
 }
 static void setup_reset(Ctx *c) {                    // back to the start: the blocks, Steve, the opponent, the clock
     int gone = clear_blocks(c, S.ax, S.ay);
     begin_try();
     kit_reset(c);
     T.prep = 28; T.held = false; T.placed = 0; T.wrong = -1; T.ko = T.foe_late = false; T.idle = T.run = 0;
-    foe_shields = false;
+    foe_shields = false; T.tnt = T.blast = false;
     memcpy(T.against, T.best, sizeof T.against);
     for (int i = 0; i < MAX_ITEMS; i++) { T.done[i] = -1; T.was[i] = false; }
     if (verbose) say("setup reset, %d blocks removed", gone);
@@ -340,12 +352,31 @@ static int next_cell(const Setup &s) {               // the next block to place,
     return -1;
 }
 static int cell_number(const Setup &s, int i) { int n = 0; for (int k = 0; k <= i; k++) n += drawn(s.item[k]); return n; }   // (the things only shown count too: the numbers are the order)
-static bool cell_on(Ctx *c, const SetupItem &i) { return block_at(c, S.ax + i.x * S.dir * S.grid, S.ay + i.y * S.grid); }
+static bool cell_on(Ctx *c, const SetupItem &i) { return i.blast ? T.blast : block_at(c, S.ax + i.x * S.dir * S.grid, S.ay + i.y * S.grid); }
 
 static void swallow_buttons(Ctx *c) {                // (the stick stays: walking about is fine)
     callx(c, f_reset_button, steve); callx(c, f_reset_trigger, steve); callx(c, f_clear_command, steve, 1);
 }
+static Fn f_article_num = {LB("27ArticleModule__get_num_impl") "i"}, f_ghost_article = {LB("39ArticleModule__get_article_from_no_impl") "ii"},
+          f_ghost_article_id = {"_ZN3app8lua_bind34Article__get_battle_object_id_implEPNS_7ArticleE"}, f_ghost_accessor = {"_ZN3app16sv_battle_object15module_accessorEj"};
+static void setup_tnt(Ctx *c) {                      // his TNT: article 3, whose status is 2 for the frames in which its pressure plate is struck
+    bool here = false;
+    for (int k = 0, n = std::min(4, (int)callx(c, f_article_num, steve, 3)); k < n; k++) {
+        u64 a = callx(c, f_ghost_article, steve, 3, k);
+        u32 id = a ? (u32)callx(c, f_ghost_article_id, a) : ~0u;
+        u64 b = id >> 28 == 1 && callx(c, f_active, id) & 1 ? callx(c, f_ghost_accessor, id) : 0;
+        if (!b) continue;
+        here = true;
+        if (T.tnt && (int)callx(c, f_status, b) == 2) T.blast = true;
+    }
+    T.tnt = here;
+}
 static void setup_blocks(Ctx *c, const Setup &s) {   // a cell that gets a block does the first open step for that cell
+    if (s.items && s.item[s.items - 1].blast) {
+        const bool stood = T.tnt;
+        setup_tnt(c);
+        if (stood && !T.tnt && !T.blast) { finish(false, "The TNT was gone before you set it off"); S.hold = setup_hold(s, false); T.last = 0; return; }
+    }
     for (int i = 0; i < s.items; i++) {
         if (!s.item[i].cell) continue;
         bool on = cell_on(c, s.item[i]), fresh = on && !T.was[i];
@@ -412,16 +443,20 @@ static bool floor_spot(Ctx *c, float *x, float *y) {
     return true;
 }
 // Timing drills: nobody is KO'd there either (an up smash that kills left the next try without an opponent).
-static void timing_alive(Ctx *c, int status) {
+static bool stage_known(Ctx *c) {                    // measured once a match
     static u64 owner;
     static bool known;
-    if (owner != steve) {                            // (once a match)
+    if (owner != steve) {
         owner = steve; setup_constants(c);
         known = (T.owner == steve && T.dead[1] > T.dead[0]) || find_stage(c);
         T.owner = steve;
     }
+    return known;
+}
+static void timing_alive(Ctx *c, int status) {
+    const bool known = stage_known(c);
     static const bool dies = getenv("STEVELAB_KO") != nullptr;
-    if (!known || dies) return;
+    if (!known || dies || free_play()) return;       // (Free play: nobody is held back, he falls and comes back as ever)
     bool held = false;
     if (drills[S.drill].foe && foe_there() && !foe_gone((int)callx(c, f_status, foe))) keep_alive(c, foe, &held);
     if (!foe_gone(status)) keep_alive(c, steve, &held);
@@ -438,9 +473,10 @@ static void setup_frame(Ctx *c, u32 now, u32 down, int status, int situation) {
         if (s.foe && !dies && foe_there() && !foe_gone((int)callx(c, f_status, foe))) {
             bool was = T.ko;
             keep_alive(c, foe, &T.ko);
+            if (T.ko && !was && s.act == FOE_RECOVER) note("He did not come back. In the Training menu, set the CPU's behavior to CPU");
             if (T.ko && !was) say("  the opponent reached the blast line at frame %d", S.frame);
         }
-        if (!dies && !foe_gone(status)) keep_alive(c, steve, &lost);
+        if (!dies && !foe_gone(status) && !(free_play() && S.phase == RESULT)) keep_alive(c, steve, &lost);
     }
     if (foe_gone(status)) {                          // (KO'd all the same: the start waits until Steve is back)
         if (S.phase == RUNNING) { finish(false, "KO'd"); S.hold = setup_hold(s, false); T.last = 0; }
@@ -465,7 +501,7 @@ static void setup_frame(Ctx *c, u32 now, u32 down, int status, int situation) {
         if (T.prep < 25) { foe_shields = s.foe && s.act == FOE_SHIELD; setup_foe_wait(c, s); }
         return;
     }
-    if (down >> K.appeal_hi & 1) { setup_reset(c); swallow_buttons(c); taunt_mute = true; return; }   // (Up taunt: start over)
+    if (down >> K.appeal_hi & 1 && now >> K.guard & 1) { setup_reset(c); swallow_buttons(c); taunt_mute = true; return; }   // (Shield + Up taunt: start over)
     const int run = T.run;
     T.run = status == KS.dash || status == KS.run || status == KS.turn_dash ? T.run + 1 : 0;
     if (S.phase == READY) {                          // walking about does not start the clock: a button or leaving the floor does
@@ -488,8 +524,9 @@ static void setup_frame(Ctx *c, u32 now, u32 down, int status, int situation) {
         }
         return;
     }
-    if (S.phase == RESULT) { if (--S.hold <= 0) setup_reset(c); return; }
+    if (S.phase == RESULT) { if (S.hold > 0) S.hold--; if (!S.hold && (S.reset_mode != RESET_FREE || quick)) setup_reset(c); return; }   // (Free play: he plays on until he asks for the start)
     S.frame++;
+    if (foe_held(s) && foe_there()) hold_at(c, foe, T.fx, T.fy);
     setup_blocks(c, s);
     if (S.phase != RUNNING) return;
     T.idle = status == K.wait && !(now & keys) ? T.idle + 1 : 0;
@@ -508,9 +545,9 @@ static void setup_init() {
 }
 // Is the real thing there? An anvil, TNT, minecart or table of Steve's within a block of its ghost (shown, not graded).
 static bool ghost_there[MAX_ITEMS], ghost_done[MAX_ITEMS];   // now; at some time in this try
-static Fn f_article_num = {LB("27ArticleModule__get_num_impl") "i"}, f_ghost_article = {LB("39ArticleModule__get_article_from_no_impl") "ii"},
-          f_ghost_article_id = {"_ZN3app8lua_bind34Article__get_battle_object_id_implEPNS_7ArticleE"}, f_ghost_accessor = {"_ZN3app16sv_battle_object15module_accessorEj"};
+static void article_log(Ctx *c);
 static void ghost_frame(Ctx *c) {
+    if (verbose > 1) article_log(c);
     static int kinds[G_KINDS] = {-2};
     if (kinds[0] == -2) {
         static const char *const names[G_KINDS] = {nullptr, "FIGHTER_PICKEL_GENERATE_ARTICLE_FORGE", nullptr, "FIGHTER_PICKEL_GENERATE_ARTICLE_TABLE", "FIGHTER_PICKEL_GENERATE_ARTICLE_TROLLEY"};
@@ -532,8 +569,27 @@ static void ghost_frame(Ctx *c) {
     }
 }
 static Fn f_get_float = {LB("26WorkModule__get_float_impl") "i"};
+static void article_log(Ctx *c) {                    // (tests: Steve's articles as they come, move and go)
+    static float was[24][4][2]; static bool on[24][4];
+    for (int kind = 0; kind < 24; kind++) {
+        const int n = std::min(4, (int)callx(c, f_article_num, steve, (u32)kind));
+        for (int k = 0; k < 4; k++) {
+            u64 a = k < n ? callx(c, f_ghost_article, steve, (u32)kind, k) : 0;
+            u32 id = a ? (u32)callx(c, f_ghost_article_id, a) : ~0u;
+            u64 b = id >> 28 == 1 && callx(c, f_active, id) & 1 ? callx(c, f_ghost_accessor, id) : 0;
+            const float x = b ? callf(c, f_pos_x, b) : 0, y = b ? callf(c, f_pos_y, b) : 0;
+            const int st = b ? (int)callx(c, f_status, b) : -1;
+            static int ws[24][4];
+            if (!!b != on[kind][k] || (b && (st != ws[kind][k] || fabsf(x - was[kind][k][0]) > 2 || fabsf(y - was[kind][k][1]) > 2))) {
+                say("  article %d/%d %s status %d at %.1f, %.1f (tick %llu)", kind, k, b ? "is" : "gone", st, x, y, (unsigned long long)ticks);
+                was[kind][k][0] = x; was[kind][k][1] = y; ws[kind][k] = st;
+            }
+            on[kind][k] = b != 0;
+        }
+    }
+}
 static void setup_foe_quiet(Ctx *c) {                // a CPU does nothing of its own until the clock starts (Training's climbs back up)
-    if (S.drill < 0 || S.drill >= ndrills || !drills[S.drill].setup || S.phase != READY || !setups[S.drill].foe) return;
+    if (S.drill < 0 || S.drill >= ndrills || !drills[S.drill].setup || !(S.phase == READY || foe_held(setups[S.drill])) || !setups[S.drill].foe) return;
     callx(c, f_reset_button, foe); callx(c, f_reset_trigger, foe); callx(c, f_reset_stick, foe); callx(c, f_clear_command, foe, 1);
 }
 static void setup_foe_log(Ctx *c) {                  // (tests: what the opponent does)
@@ -729,7 +785,11 @@ static void draw_setup(const State &s, const Drill &d, float u) {
         cx += wide[i] + 8 * u;
     }
     float ly = y + high - 29 * u;
-    if (s.phase == RESULT) text(x + 16 * u, ly - 3 * u, 20 * u, s.good ? GOOD : BAD, s.verdict);
-    else text(x + 16 * u, ly, 16 * u, T.foe_away || T.foe_late ? GOLD : DIM, T.foe_away || T.foe_late ? "Wait: the opponent is getting into place" : waiting && T.air && (ticks - T.since) / 150 % 2 ? "Held in the air: the stick or any button lets go and starts the clock." : waiting ? d.hint[0] ? d.hint : "Follow the numbers. The clock starts with your first button." : "Up taunt: start over");
-    text(x + w - 16 * u, ly, 16 * u, DIM, move_hint(s), 2);
+    if (s.phase == RUNNING && p.act == FOE_RECOVER && s.frame < foe_release(p)) {
+        snprintf(t, sizeof t, "The opponent starts his way back in %.1f s", (foe_release(p) - s.frame) / 60.f);
+        text(x + 16 * u, ly, 16 * u, GOLD, t);
+    }
+    else if (s.phase == RESULT) text(x + 16 * u, ly - 3 * u, 20 * u, s.good ? GOOD : BAD, s.verdict);
+    else text(x + 16 * u, ly, 16 * u, T.foe_away || T.foe_late ? GOLD : DIM, T.foe_away || T.foe_late ? "Wait: the opponent is getting into place" : waiting && T.air && (ticks - T.since) / 150 % 2 ? "Held in the air: the stick or any button lets go and starts the clock." : waiting ? d.hint[0] ? d.hint : "Follow the numbers. The clock starts with your first button." : "Shield + Up taunt: start over");
+    text(x + w - 16 * u, ly, 16 * u, s.phase == RESULT && !s.hold ? GOLD : DIM, s.phase == RESULT && !s.hold ? "Shield + Up taunt: start over" : move_hint(s), 2);
 }

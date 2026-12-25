@@ -1,7 +1,0 @@
-title = NIL 4
-subtitle = Full hop, double jump, block near the top: 4 blocks up.
-at 0 = Full hop, hold jump 5 frames
-at 20 = Double jump
-at 42 = Block, near the top of the jump
-bar = right
-at 49 = Landed at once, 4 blocks up

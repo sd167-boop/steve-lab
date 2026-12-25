@@ -1,8 +1,0 @@
-title = Big wall
-subtitle = A wall below and above the platform. Slow, but Steve can mine on the platform.
-label X = Jump
-label Y = Jump
-label B = Block
-label SLEFT = Left
-label SRIGHT = Right
-spot = right

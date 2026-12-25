@@ -71,9 +71,13 @@ static void kit_set_percent(Ctx *c, u64 boma, float want) {
     if (want > 0) call_with_float(c, f_add_damage, boma, want);
 }
 static float setup_percent(int n);                   // setups.inc
+static bool free_play();                             // state.inc
+static bool state_keeps(u32 id);
+static float state_percent(bool foe_s);
 static float kit_foe_want() {
     if (S.drill < 0 || S.drill >= ndrills) return 0;
     const Drill &d = drills[S.drill];
+    if (S.state_on) return state_percent(true);
     return d.percent_by[S.tool] > 0 ? d.percent_by[S.tool] - 1 : d.setup ? setup_percent(S.drill) : d.foe ? d.foe_percent : 0;   // (kept as percent + 1: 0 is "not given")
 }
 static bool kit_foe_here() { return foe && ticks - foe_seen < 30; }
@@ -104,7 +108,7 @@ static int kit_items(Ctx *c, bool remove) {          // Steve's own items, where
         u32 i = *(u32 *)(uintptr_t)(*p + 8);
         if (i >> 28 != 4 || !(callx(c, f_active, i) & 1)) continue;
         int kind = (int)callx(c, f_kit_kind, i);
-        if (kind == KK.block || kind == KK.bomb) id[n++] = i;
+        if ((kind == KK.block || kind == KK.bomb) && !state_keeps(i)) id[n++] = i;
     }
     if (remove) for (int i = 0; i < n; i++) callx(c, f_remove_item, id[i]);   // (after the walk: this changes the list)
     return n;
@@ -154,7 +158,7 @@ static void kit_log(Ctx *c, const char *when) {
 }
 static void kit_numbers(Ctx *c) {
     kit_tools(c); kit_stocks(c);
-    kit_set_percent(c, steve, 0); kit_foe_percent(c);
+    kit_set_percent(c, steve, S.state_on ? state_percent(false) : 0); kit_foe_percent(c);
     kit_shield(c, steve); if (kit_foe_here()) kit_shield(c, foe);
     kit_fresh_moves(0); kit_fresh_moves(1);
 }
@@ -179,8 +183,9 @@ static void kit_frame(Ctx *c) {
     if (KT.drill != S.drill) { KT = {}; KT.drill = S.drill; KT.had = table_at(c, &KT.x, &KT.y) != 0; }
     if (kit_wait && (--kit_wait == 5 || !kit_wait) && S.phase == READY) { kit_items(c, true); kit_articles(c, true); if (!kit_wait) kit_table(c); }
     if (KT.wait) { float x, y; if (table_at(c, &x, &y)) kit_table(c); else KT.wait--; }
-    if (S.phase == READY) { kit_set_percent(c, steve, 0); kit_foe_percent(c); }   // (a late hit, the last try's or one while he walks about)
-    if (S.phase == RUNNING && was != RUNNING) { if (!drills[S.drill].blocks) kit_numbers(c); if (verbose) kit_log(c, "at the start of a try"); }
+    const bool runs_on = free_play() && !drills[S.drill].setup;   // (Free play: what the players did to each other stays)
+    if (S.phase == READY && !(runs_on && !settle)) { kit_set_percent(c, steve, S.state_on ? state_percent(false) : 0); kit_foe_percent(c); }   // (a late hit, the last try's or one while he walks about)
+    if (S.phase == RUNNING && was != RUNNING) { if (runs_on) { kit_tools(c); kit_stocks(c); } else if (!drills[S.drill].blocks) kit_numbers(c); if (verbose) kit_log(c, "at the start of a try"); }
     static const bool wear = getenv("STEVELAB_WEAR") != nullptr;   // (tests: a result breaks every tool, takes and gives resources and hurts both)
     if (wear && S.phase == RESULT && was == RUNNING) {
         static Fn f_wear = {PICKEL("27sub_craft_weapon_durabilityERNS_7FighterENS_28FighterPickelCraftWeaponKindEf")};

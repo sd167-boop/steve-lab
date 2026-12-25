@@ -1,8 +1,0 @@
-title = Block under the top platform
-subtitle = They shield up there: hit the shield from below, stand on a block, keep hitting.
-label X = Jump
-label Y = Jump
-label B = Block
-label SLEFT = Left
-label SRIGHT = Right
-spot = left

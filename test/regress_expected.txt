@@ -1,4 +1,4 @@
-# What each drill gives with the presses in tools/record/clips (regress.py --write). Frames count from the first press.
+# What each drill gives with the presses in test/clips (regress.py --write). Frames count from the first press.
 # A third column: later tries in the same game differ today, and why. Take it out once they no longer do.
 NIL 1 (short hop) | GOOD steps at 0 15, off 4, landed 22
 NIL 2 (full hop) | GOOD steps at 0 9 9, off 4, landed 16
@@ -9,10 +9,10 @@ Full hop up air > NIL 3 | GOOD steps at 0 6 21 25, off 4, landed 32
 Up air > up air > NIL 4 | GOOD steps at 0 6 21 24 43, off 4, landed 50
 Full hop fair > fast NIL | GOOD steps at 0 5 38 42, off 4, landed 49
 Turnaround block cancel | GOOD steps at 0 12 14, off 4, landed -1
-Up tilt > NIL 1 > up smash | GOOD steps at 0 16 32 41, off 24, landed 39
-Up tilt > NIL 2 > up smash | GOOD steps at 0 16 31 31 41, off 24, landed 38
-Up tilt > up smash | GOOD steps at 0 32, off -1, landed -1
-Down throw > dash > jab | GOOD steps at 0 21 68, off -1, landed -1
+Up tilt > NIL 1 > up smash | GOOD steps at 0 7 19 28, off 11, landed 26
+Up tilt > NIL 2 > up smash | GOOD steps at 0 7 18 18 28, off 11, landed 25
+Up tilt > up smash | GOOD steps at 0 19, off -1, landed -1
+Down throw > dash > jab | GOOD steps at 0 21 58, off -1, landed -1
 Landing brake | GOOD blocks at 16 64
 Fast wall of three | GOOD blocks at 11 25 36
 Gapped wall | GOOD blocks at 15 41
@@ -29,5 +29,6 @@ Ramp wall | GOOD blocks at 11 31
 Quick and dirty wall | GOOD blocks at 11 37
 Half arch | GOOD blocks at 11 25 77 103
 Big wall | GOOD blocks at 11 25 74 113
-Bridge and minecart | GOOD blocks at 15 31 46 62
-Block under the top platform | GOOD blocks at 45
+Higher up special (stick down) | GOOD steps at, off -1, landed -1
+Ground elytra | GOOD steps at 0 4 5, off 4, landed -1
+Platform TNT and up tilt | GOOD blocks at 148

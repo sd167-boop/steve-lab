@@ -1,7 +1,0 @@
-title = NIL 3
-subtitle = Full hop, double jump, block 4 frames later: 3 blocks up.
-at 0 = Full hop, hold jump 5 frames
-at 19 = Double jump
-at 23 = Block, 4 frames after the jump
-bar = right
-at 30 = Landed at once, 3 blocks up

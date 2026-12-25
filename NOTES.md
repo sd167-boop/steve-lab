@@ -37,10 +37,12 @@ name = Ledge wall
 group = Ledge            (Ledge | Neutral | Offstage | Escape ...)
 hint = One line.
 start = ledge, -25, 0, out          where Steve starts: anchor, dx, dy, facing (in | out)
-opponent = ledge, 6, -8, 80, hang   anchor, dx, dy, percent, what they do: stand | hang | fall | launch:vx:vy | shield
+opponent = ledge, 6, -8, 80, hang   anchor, dx, dy, percent, what they do: stand | hang | fall | launch:vx:vy | shield | recover (held there until release, then has to come back)
 do = Down tilt them off             a move to make, shown as text at this point of the order
 cell = 0, 0, Block                  a block to place, with an optional label; the order of do/cell lines is the order to play
 target = 90                         a good time in frames, optional
+release = 40                        recover: the frame he is let go (left out: 40 before the target, at least 20)
+blast = -0.07, 0, Label             Steve's TNT set off, graded like a cell; x counts from Steve's start
 ghost = anvil, -1.38, 1, Label      a thing only shown: dirt | anvil | tnt | table | minecart; x may be "start -0.97" (cells from Steve's start)
 move = no                           the D-pad may move it by whole cells (src/move.inc); default yes for center, no for ledge; no for platforms
 source = https://...
@@ -49,6 +51,14 @@ Both `[timing]` and `[setup]` also take `percent = wood:110, diamond:105`: the o
 Anchors: `center` = middle of the stage at floor height; `ledge` = the ledge on the side the drill uses (right by default), at floor height. +x always points outward from the middle through that ledge; for `center` it is the way Steve faces. Units are game units (a block is 10).
 Cells are grid cells: for `ledge`, column -1 is the last cell with stage under it at the edge, 0 the next one outward; row 0 is the row resting on the floor, -1 the one below. For `center`, column 0 is Steve's own cell.
 Setups are timing based with a clock, no frame bar.
+
+## Version 1.4
+- `src/state.inc`: resets, save states, hits and combo verdicts. `src/elytra.inc`, `src/elytra_draw.inc`: the up special trainer.
+- Hit stop: the game's stop flag stays 0 for Steve on an up tilt or jab hit. Told by the opponent's percent rising and Steve's motion frame standing still. Those frames do not advance `S.frame`.
+- The combos with the presses in `test/clips` (`test/combo_weights.py`), frames of hitstun left at the last hit: up tilt > up smash 5 on Bowser (135), 7 on Mario, 9 on Jigglypuff (68). Down throw > dash > jab: 2 to 3 on Bowser, Donkey Kong, Ganondorf, Samus, Cloud, Mario, Marth, Fox, Pikachu and Pichu (62); on Jigglypuff the jab missed.
+- A fighter cannot be set from one floor to another while he stands: `put` lets him fall the last unit, `go_round` takes him round the stage from above a platform.
+- Opponents let go 45 out and 35 below the ledge: a level 9 CPU (Mario, Cloud, Donkey Kong, Little Mac, Pikachu) hung on the ledge 30 to 100 frames later in all but one of the tries at that spot.
+- Platform TNT (Battlefield): Steve on the outer end of the side platform (x 51 to 54) facing out; the tilt from below struck the plate 8 frames in, the blast came 12 frames later, Steve was not hurt. Facing in, or further in than x 51, it never triggered. A Mario rolling up from the ledge took 25%; a plain getup was not tried at that spot.
 
 ## Test isolation
 Games start with `scratchpad\root` as the port's folder: links to the real one, with a mod list that leaves the person's installed Steve Lab out. Never delete or edit anything under `scratchpad\root`: its folders are links into the real install.

@@ -4,7 +4,7 @@ and compares each try with test/regress_expected.txt. See test/REGRESS.md.
     python test/regress.py [folder of a copy] [options]
 
   --only name,name       only these (part of a clip's or drill's name is enough)
-  --resets pause|instant|both     the menu's reset choice (default: pause)
+  --resets free|instant|both      the menu's reset choice (default: instant; in Free play Shield + Up taunt puts every try back)
   --tries n              tries in a row for each drill (default: 3)
   --set VAR=value        another switch for the game or the mod (as often as needed)
   --dll                  play native/steve_lab.dll as it is (default: build src/steve_lab.cpp, away from the copy)
@@ -23,6 +23,7 @@ MENUS = '@movie 60 @until:2500-9000/30:A/120 60:SUP/30 20:SLEFT/18 30:A 90:PLUS 
 MATCH = 'p1=pickel,p2=mario,p2=human,stage=end,stock=9,items=off,hazards=off,tag1=0,tag2=0'
 LEAD = 520                 # frames from the start of the fight to the first press (3, 2, 1, GO and the first drill's start)
 NEXT = '0:ZR+DOWN/4 20:DOWN/4 20:A/1'          # the menu: open, one down, start (Attack for one frame only: held longer, Steve attacks as a timing drill starts)
+BACK = '0:ZR+UP/4'          # Free play: back to the start
 SETTLE = 110               # frames for a drill to get ready after it is picked
 LONGEST = 80               # game seconds a game may be planned for
 SLOW_MS = 40               # drawing the setup (1920 x 1080) longer than this on average is a problem (7 to 16 now, the slowest on a battery)
@@ -57,7 +58,7 @@ def read_ini(path):        # name -> (its lines, is it a setup, has it an oppone
 
 
 def read_clips(copy):
-    folder, clips = os.path.join(copy, 'tools', 'record', 'clips'), []
+    folder, clips = os.path.join(copy, 'test', 'clips'), []
     drills = read_ini(os.path.join(copy, 'native', 'steve_lab.ini'))
     for index in ('all.txt', 'setups.txt'):
         for l in open(os.path.join(folder, index), encoding='utf-8-sig'):
@@ -88,9 +89,8 @@ def frames_of(result, seq):   # the last frame a result names: how long the try 
 
 
 def period(c, mode, expected, gap):   # frames from one try's first press to the next one's
-    hold = 45 if mode == 'instant' else 170 if c['setup'] and not c['ends'] else 120
-    if mode == 'instant' and expected and expected.startswith('MISS'): hold = 30
-    ready = (28 + (170 if c['hangs'] else 100 if 'hang' in c['foe'] else 50)) if c['setup'] else 60
+    hold = 50
+    ready = (28 + (170 if c['hangs'] else 100 if 'recover' in c['foe'] else 50)) if c['setup'] else 60
     return max(length(c['seq']) + 20, frames_of(expected, c['seq']) + hold) + ready + gap
 
 
@@ -99,11 +99,11 @@ def plan(clips, args, expected, loose):
     and the others take the way he faces), setups without an opponent before those that move it. The timing drills that hit the opponent have games of their own,
     and of the drills whose later tries may differ each wants a game in which nothing was hit or left lying about yet."""
     games = []
-    for mode in ('pause', 'instant') if args.resets == 'both' else (args.resets,):
+    for mode in ('free', 'instant') if args.resets == 'both' else (args.resets,):
         kinds = {}
         for c in clips: kinds.setdefault((c['setup'], not c['setup'] and bool(c['foe']), tuple(sorted(c['sets'].items()))), []).append(c)
         for (setup, hits, sets), some in kinds.items():
-            took = {c['name']: SETTLE + 60 + args.tries * period(c, mode, expected.get(c['name']), args.gap) for c in some}
+            took = {c['name']: SETTLE + 60 + args.tries * (60 * (mode == 'free') + period(c, mode, expected.get(c['name']), args.gap)) for c in some}
             parts = [[] for _ in range(max(1, -(-sum(took.values()) // (LONGEST * 60)), sum(c['name'] in loose for c in some) if hits else 0))]
             for c in sorted(some, key=lambda c: (c['name'] not in loose, -took[c['name']])):
                 min(parts, key=lambda p: (sum(d['name'] in loose for d in p) if c['name'] in loose else 0, sum(took[d['name']] for d in p))).append(c)
@@ -114,7 +114,11 @@ def plan(clips, args, expected, loose):
         for n, c in enumerate(g['clips']):
             if n: steps += [NEXT, str(SETTLE)]; at += length(NEXT) + SETTLE
             per = period(c, g['mode'], expected.get(c['name']), args.gap)
-            for _ in range(args.tries): steps += [c['seq'], str(per - length(c['seq']))]; at += per
+            for _ in range(args.tries):
+                if g['mode'] == 'free':
+                    rest = max(length(c['seq']), frames_of(expected.get(c['name']), c['seq'])) + 45 - length(c['seq'])
+                    steps += [c['seq'], str(rest), BACK, str(per + 60 - rest - 4 - length(c['seq']))]; at += per + 60
+                else: steps += [c['seq'], str(per - length(c['seq']))]; at += per
         g.update(number=i + 1, seq=' '.join(steps), frames=at + 30)
     return games
 
@@ -127,7 +131,7 @@ def play(g, mod, stamp, args):
     shutil.copy(mod, out + r'\mod\steve_lab.dll')
     open(out + r'\mod\steve_lab.ini', 'w', encoding='utf-8').write('\n\n'.join('\n'.join(c['lines']) for c in g['clips']) + '\n')
     env = {k: v for k, v in os.environ.items() if not k.startswith(('SSBU_', 'STEVELAB_'))}
-    env.update(SSBU_DEBUG_MATCH=MATCH, SSBU_SEQ=MENUS + g['seq'], SSBU_SEQ2='10', SSBU_SKIP_MOVIES='1', SSBU_VOLUME='0', SSBU_HEADLESS='1',
+    env.update(SSBU_DEBUG_MATCH=MATCH, SSBU_SEQ=g.get('menus', MENUS) + g['seq'], SSBU_SEQ2='10', SSBU_SKIP_MOVIES='1', SSBU_VOLUME='0', SSBU_HEADLESS='1',
                SSBU_DETERMINISTIC='1', SSBU_FIXED_SEED='1', SSBU_DATA_ROOT=out + r'\data', SSBU_DEBUG_END=str(g['frames']), SSBU_SPEED='0', SSBU_MODS=out + r'\mod',
                STEVELAB_ANYMODE='1', STEVELAB_DRILL='0', STEVELAB_VERBOSE='2', STEVELAB_RESET=g['mode'], STEVELAB_DUMP=out + r'\no-pictures')   # (a folder that is not there: the overlay is drawn and timed, nothing is written)
     env.update(g['sets'])
@@ -171,7 +175,7 @@ def read_log(g):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('copy', nargs='?', default=os.path.dirname(HERE)); p.add_argument('--only', default='')
-    p.add_argument('--resets', choices=('pause', 'instant', 'both'), default='pause'); p.add_argument('--tries', type=int, default=3)
+    p.add_argument('--resets', choices=('free', 'instant', 'both'), default='instant'); p.add_argument('--tries', type=int, default=3)
     p.add_argument('--set', action='append', default=[]); p.add_argument('--dll', action='store_true'); p.add_argument('--write', action='store_true')
     p.add_argument('--gap', type=int, default=0); p.add_argument('--wear', action='store_true'); p.add_argument('--slots', type=int, choices=(1, 2), default=2)
     args = p.parse_args()
@@ -238,7 +242,7 @@ def main():
     print('drawing a setup: %s' % ('%.1f ms on average in the slowest game' % slow if slow else 'not measured'))
     if args.write:
         with open(os.path.join(HERE, 'regress_expected.txt'), 'w', encoding='utf-8', newline='\n') as f:
-            f.write('# What each drill gives with the presses in tools/record/clips (regress.py --write). Frames count from the first press.\n# A third column: later tries in the same game differ today, and why. Take it out once they no longer do.\n')
+            f.write('# What each drill gives with the presses in test/clips (regress.py --write). Frames count from the first press.\n# A third column: later tries in the same game differ today, and why. Take it out once they no longer do.\n')
             f.writelines('%s | %s%s\n' % (n, r, ' | ' + loose[n] if n in loose else '') for n, r in table.items())
         print('regress_expected.txt written: %d drills' % len(table))
     if known: print('%d KNOWN: their first try is right, a later one is not, as before' % known)

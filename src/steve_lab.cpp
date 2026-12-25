@@ -114,6 +114,7 @@ static Fn f_grid_pos = {"_ZN3app12pickelobject13grid_positionERKN3phx8Vector2fE"
 static Fn f_remove_item = {"_ZN3app12item_manager19remove_item_from_idEj"};
 static Fn f_get_material = {"_ZN3app25FighterSpecializer_Pickel16get_material_numERKNS_26BattleObjectModuleAccessorEi"};
 static Fn f_add_material = {"_ZN3app25FighterSpecializer_Pickel16add_material_numERNS_26BattleObjectModuleAccessorEii"};
+static Fn f_is_stop = {LB("24StopModule__is_stop_impl")}, f_is_hit = {LB("23StopModule__is_hit_impl")};
 static Fn f_const = {"_ZN3lib18lua_bind_get_valueIiEEbmRT_"};
 
 // The game looks its named constants up by XXH64(name), seed ~0.
@@ -168,6 +169,8 @@ struct Drill {
     float percent_by[5];               // the opponent's percent + 1 for each tool material (0: foe_percent)
     struct { int x, y; } cell[MAX_CELLS]; int cells;
     bool setup;                        // a block setup with a clock (setups.inc)
+    bool elytra;                       // the up special trainer (elytra.inc)
+    int weight_lo, weight_hi;          // the opponent's weights it is true on (0: any)
 };
 static Drill drills[MAX_DRILLS];
 static int ndrills;
@@ -223,12 +226,13 @@ static void load_drills() {
         line++;
         char *s = trim(buf);
         if (!*s || *s == '#' || *s == ';') continue;
-        if (!_stricmp(s, "[timing]") || !_stricmp(s, "[blocks]") || !_stricmp(s, "[setup]")) {
+        if (!_stricmp(s, "[timing]") || !_stricmp(s, "[blocks]") || !_stricmp(s, "[setup]") || !_stricmp(s, "[elytra]")) {
             if (ndrills == MAX_DRILLS) { say("line %d: more than %d drills", line, MAX_DRILLS); break; }
             d = &drills[ndrills++];
             memset(d, 0, sizeof *d);
             d->blocks = s[1] == 'b' || s[1] == 'B';
             d->setup = s[1] == 's' || s[1] == 'S';
+            d->elytra = s[1] == 'e' || s[1] == 'E';
             setup_clear(ndrills - 1);
             strcpy(d->name, "Unnamed drill");
             strcpy(d->group, d->blocks ? "Block layouts" : d->setup ? "Setups" : "Timing");
@@ -244,6 +248,7 @@ static void load_drills() {
         else if (!strcmp(key, "percent")) kit_percents(*d, val, line);
         else if (d->setup && setup_key(ndrills - 1, key, val, line)) continue;
         else if (!strcmp(key, "height")) d->height = atoi(val);
+        else if (!strcmp(key, "weight")) { if (sscanf(val, "%d , %d", &d->weight_lo, &d->weight_hi) != 2) say("line %d: weight = lowest, highest", line); }
         else if (!strcmp(key, "opponent")) d->foe = sscanf(val, "%f , %f", &d->foe_x, &d->foe_percent) >= 1;
         else if (!strcmp(key, "cell") && d->cells < MAX_CELLS) {
             if (sscanf(val, "%d , %d", &d->cell[d->cells].x, &d->cell[d->cells].y) == 2) d->cells++;
@@ -271,10 +276,10 @@ static void load_drills() {
 // ---- state (the game's thread writes it, the screen's copies it) -----------------------------------
 
 enum { READY, RUNNING, RESULT };
-enum { RESET_PAUSE, RESET_INSTANT, RESET_MODES };
-static const char *const reset_name[RESET_MODES] = {"Pause", "Instant"};
+enum { RESET_FREE, RESET_INSTANT, RESET_MODES };
+static const char *const reset_name[RESET_MODES] = {"Free play", "Instant"}, *const reset_word[RESET_MODES] = {"free", "instant"};   // (in the menu; in steve_lab.cfg)
 static const char *const reset_hint[RESET_MODES] = {
-    "Pause: the result stays on screen for a moment, then the scene resets.",
+    "Free play: nothing is put back. Keep playing: the first move of the drill starts the timer again.",
     "Instant: a miss resets at once. Walk where you like; the try starts with your first action."};
 struct Press { int input, frame; };
 struct State {
@@ -301,6 +306,11 @@ struct State {
     bool cam; float view[16], proj[16];
     char note[120]; int note_left;
     float steve_x, steve_y;            // his feet
+    float stick_x, stick_y;            // the player's stick now
+    int foe_weight;                    // 0: nobody there
+    bool state_on;                     // this drill resets to the save state (state.inc)
+    // the up special trainer (elytra.inc)
+    signed char trace[160]; int traced; float gain, best_gain; bool from_floor; char tip[120];
 };
 static State S;
 static SRWLOCK lock = SRWLOCK_INIT;
@@ -369,25 +379,7 @@ static void begin_try() {
     for (int i = 0; i < MAX_STEPS; i++) S.hit[i] = S.target[i] = -1;
     memset(S.filled, 0, sizeof S.filled);
 }
-static void place_foe(Ctx *c) {
-    const Drill &d = drills[S.drill];
-    if (!d.foe || !foe || ticks - foe_seen >= 30) return;
-    callx(c, f_force_status, foe, (u32)K.wait, 1);   // (out of hitstun, a fall or a knockdown)
-    place(c, foe, home_x + d.foe_x * home_lr, home_y, -home_lr);
-    kit_foe_percent(c);
-}
-static void reset_scene(Ctx *c, bool keep = false) {   // keep: the last try stays on the bar until the next one starts
-    const Drill &d = drills[S.drill];
-    if (verbose && foe) say("the opponent is at %.1f%%", callf(c, f_damage, foe, 0));
-    int gone = clear_blocks(c, home_x, home_y);
-    callx(c, f_force_status, steve, (u32)K.wait, 1);   // (out of hitstun, a minecart or a move)
-    place(c, steve, home_x, home_y, home_lr);
-    place_foe(c);
-    kit_reset(c);
-    if (verbose) say("scene reset, %d blocks removed", gone);
-    if (keep) { S.phase = READY; S.kept = true; } else begin_try();
-    settle = 12; stood = replaced = 0;
-}
+#include "state.inc"
 static bool setup_start(Ctx *c, int n);   // setups.inc
 static void setup_frame(Ctx *c, u32 now, u32 down, int status, int situation);
 static void setup_init();
@@ -401,7 +393,8 @@ static void ghost_frame(Ctx *c);
 static float SNAP_OFF = 0, WALK = 0;   // STEVELAB_OFF=<units>, STEVELAB_WALK=<units>: start that far from the middle, and move on by so much each try (tests)
 static void start_drill(Ctx *c, int n) {
     if (n < 0 || n >= ndrills) return;
-    S.drill = n;
+    S.drill = n; S.state_on = false; S.kept = false; S.gain = S.best_gain = 0; S.traced = 0; S.tip[0] = 0;
+    stage_known(c);
     if (setup_start(c, n)) return;
     S.tries = S.wins = S.streak = S.best_streak = S.best_time = 0;
     home_x = callf(c, f_pos_x, steve); home_y = callf(c, f_pos_y, steve); home_lr = callf(c, f_lr, steve) < 0 ? -1.f : 1.f;
@@ -413,6 +406,7 @@ static void start_drill(Ctx *c, int n) {
     Drill &d = drills[n];
     // A timing drill starts in the middle of a block cell: from the line between two, the same presses can miss the block.
     if (!d.blocks) home_x = gx + SNAP_OFF;
+    fit_home(c, d);
     for (int i = 0; i < d.steps; i++) if (d.step[i].input == IN_STATUS) {
         const char *k = d.step[i].status;   // (a name, or the number itself)
         d.step[i].status_kind = *k >= '0' && *k <= '9' ? (int)strtol(k, nullptr, 0) : constant(c, k, -1);
@@ -427,7 +421,7 @@ static void finish(bool good, const char *f, ...) {
     vsnprintf(S.verdict, sizeof S.verdict, f, a);
     va_end(a);
     S.good = good; S.phase = RESULT; S.tries++;
-    S.hold = quick ? 1 : S.reset_mode == RESET_INSTANT ? (good ? 45 : 0) : good ? 120 : 160;
+    S.hold = quick ? 1 : good || drills[S.drill].elytra ? 45 : 0;
     if (good) { S.wins++; if (++S.streak > S.best_streak) S.best_streak = S.streak; }
     else S.streak = 0;
     char steps[160] = "";
@@ -439,7 +433,7 @@ static void save_choices() {   // (written beside the old file and swapped in, s
     char tmp[MAX_PATH + 16];
     snprintf(tmp, sizeof tmp, "%s.new", cfg_path);
     FILE *f = fopen(tmp, "w");
-    bool ok = f && fprintf(f, "# Steve Lab: choices made in the menu\nreset = %s\ntools = %s\n", reset_name[S.reset_mode], tool_name[S.tool]) > 0;
+    bool ok = f && fprintf(f, "# Steve Lab: choices made in the menu\nreset = %s\ntools = %s\n", reset_word[S.reset_mode], tool_name[S.tool]) > 0;
     if (f && fclose(f)) ok = false;
     if (!ok || !MoveFileExA(tmp, cfg_path, MOVEFILE_REPLACE_EXISTING)) { DeleteFileA(tmp); say("steve_lab.cfg can't be written: the choice lasts until the game closes"); }
 }
@@ -449,7 +443,7 @@ static void load_choices() {
     char buf[200], val[40];
     while (fgets(buf, sizeof buf, f))
         if (sscanf(buf, " reset = %39s", val) == 1) {
-            for (int i = 0; i < RESET_MODES; i++) if (!_stricmp(val, reset_name[i])) S.reset_mode = i;
+            for (int i = 0; i < RESET_MODES; i++) if (!_stricmp(val, reset_word[i])) S.reset_mode = i;   // (the Pause of older versions is Free play)
         } else if (sscanf(buf, " tools = %39s", val) == 1)
             for (int i = 0; i < TOOL_KINDS; i++) if (!_stricmp(val, tool_name[i])) S.tool = i;
     fclose(f);
@@ -462,6 +456,16 @@ static bool walked(const Drill &d, float x, float y, float lr) {   // (an oppone
     return fabsf(x - home_x) > (d.foe ? 9.f : 0.5f) || fabsf(y - home_y) > 0.5f || lr != home_lr;
 }
 static void start_try(Ctx *c, const Drill &d, float x, float y) {
+    combo_begin(c);
+    if (free_play()) {   // (nobody and nothing is moved: only the count starts again)
+        home_x = x; home_y = y; home_lr = S.dir = callf(c, f_lr, steve) < 0 ? -1.f : 1.f;
+        float gx = x, gy = y;
+        grid_middle(c, x, y + S.grid * 0.5f, &gx, &gy);
+        S.ax = gx; S.ay = gy;
+        begin_try();
+        S.phase = RUNNING;
+        return;
+    }
     // The opponent breathes: where he is in it moved the up tilt's hit by a frame, and with it the jump. Every try finds him in the same pose.
     if (d.foe && foe && ticks - foe_seen < 30 && (int)callx(c, f_status, foe) == K.wait) callx(c, f_change_status, foe, (u32)K.wait, 1);
     float lr = callf(c, f_lr, steve) < 0 ? -1.f : 1.f, gx = x, gy = y;
@@ -482,11 +486,11 @@ static void start_try(Ctx *c, const Drill &d, float x, float y) {
     for (int i = -16; i <= 16; i++)
         for (int j = -6; j <= 14; j++) {
             u32 id = block_id(c, x + i * S.grid, gy + j * S.grid);
-            if (id && id != under) callx(c, f_remove_item, id);
+            if (id && id != under && !state_keeps(id)) callx(c, f_remove_item, id);
         }
-    if (moved && d.foe && foe && ticks - foe_seen < 30) {
-        float want = home_x + d.foe_x * lr;
-        if (fabsf(callf(c, f_pos_x, foe) - want) > 1) { vec[0] = want; vec[1] = y; vec[2] = vec[3] = 0; callx(c, f_set_pos, foe, (u64)(uintptr_t)vec); }
+    if (moved && d.foe && foe && !S.state_on && ticks - foe_seen < 30) {
+        float want = home_x + d.foe_x * lr, hx, hy;   // (moved only where there is floor for him)
+        if (fabsf(callf(c, f_pos_x, foe) - want) > 1 && ray(c, want, y + 2, 0, -4, &hx, &hy)) { vec[0] = want; vec[1] = y; vec[2] = vec[3] = 0; callx(c, f_set_pos, foe, (u64)(uintptr_t)vec); }
     }
     begin_try();
     S.phase = RUNNING;
@@ -498,8 +502,12 @@ static void follow(Ctx *c, const Drill &d, float x, float y, int status) {
     float lr = callf(c, f_lr, steve) < 0 ? -1.f : 1.f;
     if (!walked(d, x, y, lr)) return;
     if (verbose) say("he stands at %.2f, %.2f facing %+.0f now", x, y, lr);
+    if (free_play() || S.state_on) return;
     home_x = x; home_y = y; home_lr = S.dir = lr;
-    if (d.foe) place_foe(c);
+    fit_home(c, d);
+    if (!d.foe) return;
+    if (home_x != x) { reset_scene(c, S.kept); return; }   // (too close to the end of a platform for both)
+    place_foe(c); foe_steps = 60;
 }
 // A wrong hop, known from the takeoff on (3 frames after the press). The game's own flag tells: it was right for every
 // hop measured, by one button, both, the stick, with an attack, and out of an up tilt.
@@ -507,7 +515,7 @@ static bool judge_hop(const Drill &d) {
     for (int i = 0; i < d.steps; i++) {
         if (!d.step[i].hop || S.hit[i] < 0 || S.hop[i]) continue;
         S.hop[i] = d.step[i].hop == hop_now ? 1 : -1;
-        if (S.hop[i] > 0) return false;
+        if (S.hop[i] > 0 || d.foe) return false;   // (a combo is judged by its hits)
         if (hop_now == HOP_FULL) finish(false, "That was a full hop: tap jump for a short hop");
         else if (two_buttons) finish(false, "That was a short hop: two jump buttons together always are. Hold just one");
         else finish(false, "That was a short hop: hold jump for a full hop");
@@ -520,7 +528,9 @@ static bool judge_hop(const Drill &d) {
 static void take(const Drill &d, int input, int status) {
     for (int i = 0; i < d.steps; i++) {
         const Step &p = d.step[i];
-        if (S.hit[i] >= 0 || p.input != input || (input == IN_STATUS && p.status_kind != status)) continue;
+        // A combo's last button again: the first press was too early to do anything.
+        const bool once_more = d.foe && i && i == d.steps - 1 && S.hit[i] >= 0 && p.input == input && input != IN_STATUS && S.target[i] >= 0 && S.hit[i] < S.target[i] + p.lo;
+        if ((S.hit[i] >= 0 && !once_more) || p.input != input || (input == IN_STATUS && p.status_kind != status)) continue;
         if (i && S.hit[0] < 0) return;
         S.hit[i] = S.frame;
         return;
@@ -543,6 +553,7 @@ static void timing_frame(const Drill &d, float y, int situation) {
         if (verbose) say("landing at %d, %.2f up, status %#x", S.land, S.land_blocks, last_seen_status);
     }
     if (hop_now && judge_hop(d)) return;
+    if (d.foe) { combo_frame(d); return; }
     int late = -1, done = 0;
     for (int i = 0; i < d.steps; i++) {
         S.target[i] = window_from(d, i);
@@ -571,6 +582,7 @@ static void timing_frame(const Drill &d, float y, int situation) {
         else finish(false, "Inputs on time, but landed %d up instead of %d%s", up, d.height, drift());
     } else if (S.frame > S.hit[d.steps - 1] + 40) finish(false, "Inputs on time, but no landing%s", drift());
 }
+#include "elytra.inc"
 static void blocks_frame(Ctx *c, const Drill &d) {
     int n = 0;
     for (int i = 0; i < d.cells; i++) {
@@ -675,7 +687,16 @@ static void steve_frame(Ctx *c) {
     int jumps = K.jump_count == -1 ? 0 : (int)callx(c, f_get_int, steve, (u32)K.jump_count);
     float y = callf(c, f_pos_y, steve);
     last_seen_status = status;
-    if (verbose > 2) say("t %llu status %#x situation %d y %.3f buttons %#x", (unsigned long long)ticks, status, situation, y, now);
+    S.stick_x = callf(c, f_stick_x, steve); S.stick_y = callf(c, f_stick_y, steve);
+    if (ticks % 30 == 1) S.foe_weight = foe_weight(c);
+    const bool frozen = watch_hits(c, status);
+    if (verbose > 2) {
+        static Fn f_mf = {LB("24MotionModule__frame_impl")}, f_vx = {LB("35KineticModule__get_sum_speed_x_impl") "i"}, f_vy = {LB("35KineticModule__get_sum_speed_y_impl") "i"};
+        say("t %llu st %#x sit %d x %.2f y %.2f vx %.3f vy %.3f mf %.1f stick %.2f %.2f btn %#x stop %d hit %d dmg %d | foe %#x %.1f %.1f %.1f%%", (unsigned long long)ticks, status, situation, callf(c, f_pos_x, steve), y,
+            callf(c, f_vx, steve, (u64)-1), callf(c, f_vy, steve, (u64)-1), callf(c, f_mf, steve), callf(c, f_stick_x, steve), callf(c, f_stick_y, steve), now,
+            (int)callx(c, f_is_stop, steve) & 1, (int)callx(c, f_is_hit, steve) & 1, foe ? (int)callx(c, f_is_stop, foe) & 1 : 0,
+            foe ? (int)callx(c, f_status, foe) : 0, foe ? callf(c, f_pos_x, foe) : 0, foe ? callf(c, f_pos_y, foe) : 0, foe ? callf(c, f_damage, foe, 0) : 0);
+    }
     if (InterlockedExchange(&key_reload, 0)) { load_drills(); S.drill = -1; note("%d drills loaded", ndrills); }
     static const bool shield_saves = getenv("STEVELAB_SAVE") != nullptr;   // (tests: Shield is F10)
     if (shield_saves && down >> K.guard & 1) key_save = 1;
@@ -690,6 +711,7 @@ static void steve_frame(Ctx *c) {
     static int menu_tail;                            // (the game keeps a tap for some frames, and would swing when Steve has landed)
     const u32 buttons = 1u << K.attack | 1u << K.special | 1u << K.jump | 1u << K.jump_mini | 1u << K.guard | 1u << K.catch_;
     const bool in_menu = drives_menu(c, now, down);
+    if (!in_menu && state_frame(c, now, down, status, situation)) now = down = 0;
     menu_held &= now;
     if (!in_menu && menu_tail) { menu_tail--; menu_held |= now & buttons; }
     if (!in_menu && (menu_held || menu_tail)) {
@@ -709,29 +731,27 @@ static void steve_frame(Ctx *c) {
             if (callf(c, f_stick_y, steve) > 0.5f) callx(c, f_reset_stick, steve);
             if (!--S.locked && verbose) say("ready again");
         }
-        if (settle) {
-            if (--settle == 6) {               // (again once the first has taken hold: Steve too, or the opponent has pushed him off his spot)
-                if (d.foe && status == K.wait && situation == K.ground) place(c, steve, home_x, home_y, home_lr);
-                place_foe(c);
-            }
-            // A reset in the middle of a move can leave a last block, or Steve in the air: once more.
-            if (!settle && !d.blocks) { clear_blocks(c, home_x, home_y); if (situation != K.ground && replaced++ < 3) { place(c, steve, home_x, home_y, home_lr); settle = 8; } }
+        foe_walk(c);
+        if (settle) scene_settle(c, d, status, situation);
+        else if (S.phase == RESULT && free_play()) {
+            if (d.blocks) { blocks_frame(c, d); if (!S.nfilled) begin_try(); }   // (once all his blocks are gone)
+            else { S.phase = READY; S.kept = true; }
         } else if (S.phase == RESULT) {
             if (--S.hold <= 0) {
                 bool instant = S.reset_mode == RESET_INSTANT && !d.blocks, missed = !S.good;
                 home_x += WALK; reset_scene(c, instant); if (WALK) say("start x %.2f", home_x);
                 if (instant && missed) S.locked = 24;
             }
-        }
+        } else if (d.elytra) elytra_frame(c, d, status, situation, y);
         else {
             const int bit[IN_COUNT] = {K.attack, K.special, K.jump, K.guard, K.catch_};
             bool changed = status != last_status;
-            if (S.phase == RUNNING) S.frame++;
-            else if (!d.blocks && d.steps && !S.locked) {   // the first step starts the count
+            if (S.phase == RUNNING && !frozen) S.frame++;   // (a hit freezes Steve too: those frames are not his)
+            else if (S.phase != RUNNING && !d.blocks && d.steps && !S.locked) {   // the first step starts the count
                 const Step &p = d.step[0];
                 float x = callf(c, f_pos_x, steve);
                 bool ground = situation == K.ground, stick = ground && jump_first(d) && changed && is_squat(status) && !(down >> K.jump & 1);
-                if (stick || (p.input == IN_STATUS ? changed && status == p.status_kind : (down >> bit[p.input] & 1) && (ground || !jump_first(d)))) start_try(c, d, x, y);
+                if (stick || (p.input == IN_STATUS ? changed && status == p.status_kind : (down >> bit[p.input] & 1) && ground)) start_try(c, d, x, y);
                 else if (ground) follow(c, d, x, y, status);
                 if (stick) { S.frame = 1; S.press[S.presses++] = {IN_JUMP, 0}; S.hit[0] = 0; squatted = true; }   // (a jump by the stick: no button tells, the jump squat does)
             }
@@ -781,7 +801,7 @@ static void steve_frame(Ctx *c) {
     read_camera();
 }
 
-// STEVELAB_DUMP_ALL=1 (tools/record): the overlay of every frame of Steve's, drawn while the game waits
+// STEVELAB_DUMP_ALL=1 (tests): the overlay of every frame of Steve's, drawn while the game waits
 static bool dump_all, dumping;
 static float dump_x, dump_y;
 static HANDLE dump_go, dump_done;
@@ -817,7 +837,7 @@ static void frame_line(Ctx *c, void *) {
             if (entry == 0 && (int)callx(c, f_kind, boma) == K.pickel) {
                 if (boma != steve) {   // (a new match)
                     steve = boma; ticks = 0; foe = 0; last_buttons = ~0u; settle = 0; S.locked = 0; S.phase = READY;
-                    S.menu = false; S.drill = -1; S.alive = true;
+                    S.menu = false; S.drill = -1; S.alive = true; S.state_on = false; S.kept = false; state_forget();
                     say("Steve found");
                 }
                 steve_frame(c);
@@ -951,7 +971,7 @@ static void draw_menu(const State &s, float u) {
         ry = ly + 32 * (i - top) * u;
         if (r.kind == ROW_GROUP) { text_fit(in, ry + 8 * u, 15 * u, GOOD, drills[r.drill].group, room); rect(in, ry + 29 * u, room, std::max(1.f, u), RGBA(120, 214, 96, 60)); continue; }
         if (first + i == cur) rect(x + 14 * u, ry, w - 28 * u, 30 * u, RGBA(120, 214, 96, 70));
-        text_fit(in + (r.drill >= 0 ? 12 * u : 0), ry + 2 * u, 20 * u, first + i == cur ? INK : DIM, r.drill >= 0 ? drills[r.drill].name : "Free play (no drill)", room - 60 * u);
+        text_fit(in + (r.drill >= 0 ? 12 * u : 0), ry + 2 * u, 20 * u, first + i == cur ? INK : DIM, r.drill >= 0 ? drills[r.drill].name : "No drill", room - 60 * u);
         if (r.drill >= 0 && r.drill == s.drill) text(x + w - 26 * u, ry + 6 * u, 15 * u, GOLD, "now", 2);
     }
     if (list > lines) {   // where in the list this is
@@ -963,7 +983,7 @@ static void draw_menu(const State &s, float u) {
     text_lines(in, fy, 16 * u, GOLD, at.kind == ROW_RESET ? reset_hint[s.reset_mode] : at.kind == ROW_TOOL ? "What Steve's tools are made of. Every try starts with all four whole and the same resources." : at.kind == ROW_DRILL ? drills[at.drill].hint : "Pick a drill. It starts from where Steve stands, the way he faces.", room, 2, 22 * u);
     text(in, fy + 56 * u, 15 * u, DIM, at.kind == ROW_RESET || at.kind == ROW_TOOL ? "Left / Right or Attack: change" : "Left / Right: next group    Top rows: reset and tools");
     text(in, fy + 80 * u, 15 * u, DIM, "F9 or Shield + Down taunt: this menu");
-    text(in, fy + 104 * u, 15 * u, DIM, "F10: save the blocks on stage as a drill    F12: reload steve_lab.ini");
+    text(in, fy + 104 * u, 15 * u, DIM, "Shield + Side taunt: save state    Shield + Up taunt: load it (setups: start over)");
 }
 static void draw_header(const State &s, const Drill &d, float x, float y, float w, float u) {
     text(x + 16 * u, y + 8 * u, 21 * u, INK, d.name);
@@ -973,7 +993,7 @@ static void draw_header(const State &s, const Drill &d, float x, float y, float 
 }
 // The panel steps aside for Steve and the ghosts (gx0 to gx1): middle, left or right, the first where they are not behind it.
 // It stays there for the drill.
-static int bar_first;                  // STEVELAB_BAR=0|1|2: where it starts (the recorder)
+static int bar_first;                  // STEVELAB_BAR=0|1|2: where it starts (tests)
 static void bar_place(const State &s, float u, float h, float mid, float side, float gx0, float gx1, float *x, float *w) {
     static int spot, drill = -1;
     const float wide[3] = {mid, side, side}, at[3] = {(W - wide[0]) / 2, 24 * u, W - 24 * u - wide[2]};
@@ -1024,7 +1044,17 @@ static void draw_timing(const State &s, const Drill &d, float u) {
         text(x + w - 16 * u, y + h - 31 * u, 16 * u, s.locked ? DIM : GOLD, t, 2);
         text_fit(x + 16 * u, y + h - 34 * u, 21 * u, s.good ? GOOD : BAD, s.verdict, w - rw - 56 * u);
     } else if (s.phase == RESULT) text_fit(x + 16 * u, y + h - 34 * u, 21 * u, s.good ? GOOD : BAD, s.verdict, w - 32 * u);
-    else text_fit(x + 16 * u, y + h - 31 * u, 16 * u, DIM, s.phase == READY ? d.hint : "", w - 32 * u);
+    else {
+        char t[60] = "";
+        float room = w - 32 * u;
+        if (d.foe && s.foe_weight) {                 // (the same combo can be true on a heavy fighter and not on a light one)
+            const bool fits = !d.weight_lo || (s.foe_weight >= d.weight_lo && s.foe_weight <= d.weight_hi);
+            snprintf(t, sizeof t, d.weight_lo ? fits ? "Weight %d: true here" : "Weight %d: true on %d to %d" : "Weight %d", s.foe_weight, d.weight_lo, d.weight_hi);
+            room -= text_width(16 * u, t, (int)strlen(t)) + 24 * u;
+            text(x + w - 16 * u, y + h - 31 * u, 16 * u, !d.weight_lo ? DIM : fits ? GOOD : GOLD, t, 2);
+        }
+        text_fit(x + 16 * u, y + h - 31 * u, 16 * u, DIM, s.phase == READY ? d.hint : "", room);
+    }
 }
 #include "ghost.inc"
 static void draw_blocks(const State &s, const Drill &d, float u) {
@@ -1057,10 +1087,11 @@ static void draw_blocks(const State &s, const Drill &d, float u) {
     if (s.best_time) { snprintf(t, sizeof t, "best %.2f s", s.best_time / 60.f); text(x + w - 16 * u, y + 56 * u, 20 * u, DIM, t, 2); }
 }
 #include "setups.inc"
+#include "elytra_draw.inc"
 static void draw(const State &s) {
     float u = H / 1080.f;
     memset(pix, 0, (size_t)W * H * 4);
-    if (!s.menu && s.drill >= 0 && s.drill < ndrills) { const Drill &d = drills[s.drill]; if (d.setup) draw_setup(s, d, u); else if (d.blocks) draw_blocks(s, d, u); else draw_timing(s, d, u); }
+    if (!s.menu && s.drill >= 0 && s.drill < ndrills) { const Drill &d = drills[s.drill]; if (d.setup) draw_setup(s, d, u); else if (d.blocks) draw_blocks(s, d, u); else if (d.elytra) draw_elytra(s, d, u); else draw_timing(s, d, u); }
     if (s.menu) draw_menu(s, u);
     if (s.note_left) { rect(W / 2 - 420 * u, H - 250 * u, 840 * u, 44 * u, PANEL); text(W / 2.f, H - 243 * u, 21 * u, INK, s.note, 1); }
     else if (s.drill < 0 && !s.menu && ticks < 480) {
@@ -1079,7 +1110,7 @@ static void dump(int n) {   // (tests: the overlay as a picture)
     fclose(f);
 }
 
-// The same for the recorder: hud_N.rle ("SLR1", width, height, then pairs of a count and a pixel) and a line in ticks.txt:
+// The same for STEVELAB_DUMP_ALL: hud_N.rle ("SLR1", width, height, then pairs of a count and a pixel) and a line in ticks.txt:
 // frame of Steve's, phase, frame of the try, buttons, his feet on the picture (x, y), the drill, his status
 static void dump_packed() {
     static FILE *log;
