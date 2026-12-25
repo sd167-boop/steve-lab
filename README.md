@@ -3,8 +3,10 @@
 A practice menu for Steve in Training mode: a native mod (one DLL and a text file of drills) for [OpenSmash-Ultimate](https://github.com/OpenSmash-Ultimate/OpenSmash-Ultimate), the PC port of Smash Ultimate 13.0.5.
 
 - **13 timing drills** (NIL 1 to 4, routes, combos) with a frame-by-frame timing bar. Short hop and full hop are told apart.
-- **18 block setups** with numbered see-through blocks and a clock. Seven of them need Battlefield.
-- **Two reset modes:** Pause and Instant.
+- **18 block setups** with a clock. What goes where is shown see-through and outlined, as the thing it is: dirt, anvil, TNT, minecart. Seven of them need Battlefield.
+- **Full reset** before every try: tools, resources, both fighters' percents and shields, stale moves, leftover blocks and items, the crafting table. Two reset modes: Pause and Instant.
+- **Tools:** Wood, Stone, Iron, Gold or Diamond, chosen in the menu (Tools row, left and right).
+- **D-pad in setups:** left and right slide the wall setups and Landing brake by a block, down turns them round. Ledge and platform setups stay put. Up taunt starts any setup over.
 
 ## Install
 
@@ -26,5 +28,9 @@ The tutorial clips are attached to the release too.
 | `tools/record` | The recorder for the tutorial clips |
 
 `NOTES.md` has the build and test steps. Paths in the scripts are for the PC it was made on.
+
+`test/REGRESS.md` tells how to replay all 31 after a change.
+
+Every try starts with 12 stone and 12 iron (a match: 0 and 3), so that every setup can be built.
 
 Tested with scripted presses in the game. How well the setups hold against someone fighting back has not been tested. No game files are included.

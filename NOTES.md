@@ -41,9 +41,11 @@ opponent = ledge, 6, -8, 80, hang   anchor, dx, dy, percent, what they do: stand
 do = Down tilt them off             a move to make, shown as text at this point of the order
 cell = 0, 0, Block                  a block to place, with an optional label; the order of do/cell lines is the order to play
 target = 90                         a good time in frames, optional
+ghost = anvil, -1.38, 1, Label      a thing only shown: dirt | anvil | tnt | table | minecart; x may be "start -0.97" (cells from Steve's start)
 move = no                           the D-pad may move it by whole cells (src/move.inc); default yes for center, no for ledge; no for platforms
 source = https://...
 ```
+Both `[timing]` and `[setup]` also take `percent = wood:110, diamond:105`: the opponent's percent for these tools (others: the opponent line's). Measured ranges: `research/materials.md`.
 Anchors: `center` = middle of the stage at floor height; `ledge` = the ledge on the side the drill uses (right by default), at floor height. +x always points outward from the middle through that ledge; for `center` it is the way Steve faces. Units are game units (a block is 10).
 Cells are grid cells: for `ledge`, column -1 is the last cell with stage under it at the edge, 0 the next one outward; row 0 is the row resting on the floor, -1 the one below. For `center`, column 0 is Steve's own cell.
 Setups are timing based with a clock, no frame bar.
