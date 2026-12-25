@@ -34,7 +34,7 @@ static void make_patterns() {
             *p[P_TNT] = band ? (ink ? shade(30, 28, 30, 100) : shade(232, 226, 216, n < 30 ? 93 : 100)) : shade(214, 58, 36, x % 4 == 3 ? 62 : x % 4 == 0 ? 116 : n < 25 ? 90 : 100);
             int cx = x % 4, cy = y % 4;
             *p[P_TNT_END] = (cx == 1 || cx == 2) && (cy == 1 || cy == 2) ? shade(226, 206, 180, 100) : shade(196, 52, 34, cx == 3 || cy == 3 ? 60 : 100);
-            *p[P_IRON] = shade(62, 64, 70, rim ? 122 : n < 20 ? 86 : n > 82 ? 114 : 100);
+            *p[P_IRON] = shade(88, 91, 100, rim ? 122 : n < 20 ? 86 : n > 82 ? 114 : 100);
             bool gap = y % 4 == 3, joint = (x + (y / 4 % 2) * 7) % 14 == 3;
             *p[P_PLANK] = shade(164, 124, 74, gap || joint ? 62 : n < 24 ? 90 : 104);
             if ((x == 3 || x == 12) && y > 3 && y < 12) *p[P_PLANK] = shade(96, 98, 104, 100);
@@ -217,6 +217,7 @@ static void draw_marked(const Eye &e, int kind, float x, float y, const Box &b, 
     }
     const bool now = m.state == MARK_NEXT;
     l.alpha = m.steve ? now ? 0.44f + 0.08f * m.beat : 0.38f : now ? 0.70f + 0.10f * m.beat : 0.58f;   // (thin enough to see him through)
+    if (!m.steve && (kind == G_ANVIL || kind == G_CART)) l.alpha = std::max(l.alpha, 0.78f);   // (grey: too faint against a dark sky)
     l.line = now ? RGBA(255, 255, 255, 255) : RGBA(232, 242, 255, 200);
     l.edge = now ? edge * 1.6f : edge;
     l.fill = m.fill; l.fill_col = RGBA(250, 196, 72, m.steve ? 32 : 56);
