@@ -2,7 +2,7 @@
 
 A practice menu for Steve in Training mode: a native mod (one DLL and a text file of drills) for [OpenSmash-Ultimate](https://github.com/OpenSmash-Ultimate/OpenSmash-Ultimate), the PC port of Smash Ultimate 13.0.5.
 
-![The timing bar after a perfect NIL 2](timing-bar.png)
+![A perfect NIL 2: Steve stands on the block, two blocks up, and the bar shows each press](docs/nil2.png)
 
 **[Download the latest version](https://github.com/sd167-boop/steve-lab/releases/latest)** · [Install](#install) · [Buttons](#buttons) · [Your first drill](#your-first-drill) · [Combos](#combos) · [Up special trainer](#up-special-trainer) · [Block setups](#block-setups) · [If something seems wrong](#if-something-seems-wrong)
 
